@@ -13,6 +13,7 @@ import { Loader2 } from 'lucide-react';
 export const App: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<string>('home');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedProduct, setSelectedProduct] = useState<VerifiedProduct | null>(null);
 
   const [products, setProducts] = useState<VerifiedProduct[]>([]);
@@ -49,8 +50,13 @@ export const App: React.FC = () => {
   }, []);
 
   const handleNavigate = (page: string, params?: any) => {
-    if (params?.query) {
+    if (params?.query !== undefined) {
       setSearchQuery(params.query);
+    }
+    if (params?.category !== undefined) {
+      setSelectedCategory(params.category);
+    } else if (page === 'search' && !params?.preserveCategory) {
+      setSelectedCategory('all');
     }
     setCurrentPage(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -64,6 +70,7 @@ export const App: React.FC = () => {
 
   const handleSearchFromHome = (query: string) => {
     setSearchQuery(query);
+    setSelectedCategory('all');
     setCurrentPage('search');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -99,6 +106,7 @@ export const App: React.FC = () => {
                 products={products}
                 supermarkets={supermarkets}
                 initialQuery={searchQuery}
+                initialCategory={selectedCategory}
                 onSelectProduct={handleSelectProduct}
               />
             )}

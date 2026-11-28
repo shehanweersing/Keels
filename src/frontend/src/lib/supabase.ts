@@ -19,6 +19,40 @@ export const supabase = (supabaseUrl && supabaseAnonKey && !isSecretKeyMistake &
   ? createClient(supabaseUrl, supabaseAnonKey)
   : null;
 
+export function normalizeFrontendCategory(raw?: string | null): string {
+  const val = (raw || '').trim();
+  const map: Record<string, string> = {
+    'Fruits': 'Fruits',
+    'Vegetables': 'Vegetables',
+    'Meat': 'Meat',
+    'Meats': 'Meat',
+    'Seafood': 'Seafood',
+    'Sea Food': 'Seafood',
+    'Dairy & Eggs': 'Dairy & Eggs',
+    'Dairy': 'Dairy & Eggs',
+    'Chilled': 'Dairy & Eggs',
+    'Bakery': 'Bakery',
+    'Prepared Food': 'Bakery',
+    'Frozen Food': 'Frozen Food',
+    'Grocery': 'Grocery',
+    'General Grocery': 'Grocery',
+    'Food Cupboard': 'Grocery',
+    'Cooking Essentials': 'Grocery',
+    'Rice': 'Grocery',
+    'Seeds & Spices': 'Grocery',
+    'Snacks & Confectionery': 'Grocery',
+    'Desserts & Ingredients': 'Grocery',
+    'Beverages': 'Beverages',
+    'Tea & Coffee': 'Beverages',
+    'Household': 'Household',
+    'Pet Products': 'Household',
+    'Personal Care': 'Personal Care',
+    'Health & Beauty': 'Personal Care',
+    'Baby Products': 'Personal Care',
+  };
+  return map[val] ?? 'Grocery';
+}
+
 export function getDataSourceMode(): 'supabase_live' | 'local_snapshot' {
   return supabase ? 'supabase_live' : 'local_snapshot';
 }
@@ -178,7 +212,7 @@ export async function fetchVerifiedCatalog(): Promise<VerifiedProduct[]> {
             Barcode: p.barcode ?? null,
             Quantity: p.quantity,
             Unit: p.unit,
-            Category: p.category,
+            Category: normalizeFrontendCategory(p.category),
             OffersCount: offers.length,
             SupermarketCount: supermarketCount,
             MinPrice: minPrice,

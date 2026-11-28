@@ -24,6 +24,7 @@ public class KeellsCollectorOptions
     public decimal ItemPriceFrom { get; set; } = 0;
     public decimal ItemPriceTo { get; set; } = 50000;
     public string SubDepartmentCode { get; set; } = "ALL";
+    public bool EnableCategoryDiscovery { get; set; } = true;
     public int RequestDelayMs { get; set; } = 1500;
     public int MaxRetries { get; set; } = 2;
     public int TimeoutSeconds { get; set; } = 35;
@@ -57,10 +58,10 @@ public class KeellsCollector : ISupermarketCollector
         }
     }
 
-    public string BuildGetItemDetailsUrl(int fromCount, int toCount, string? outletCode = null, string? searchTerm = null)
+    public string BuildGetItemDetailsUrl(int fromCount, int toCount, string? outletCode = null, string? searchTerm = null, string? subDepartmentCode = null)
     {
         var outlet = Uri.EscapeDataString(string.IsNullOrWhiteSpace(outletCode) ? _options.OutletCode : outletCode);
-        var subDept = Uri.EscapeDataString(_options.SubDepartmentCode);
+        var subDept = Uri.EscapeDataString(string.IsNullOrWhiteSpace(subDepartmentCode) ? _options.SubDepartmentCode : subDepartmentCode);
         var isPromo = _options.IsPromotionOnly ? "true" : "false";
         var stock = _options.StockStatus ? "true" : "false";
         var desc = string.IsNullOrWhiteSpace(searchTerm) ? string.Empty : Uri.EscapeDataString(searchTerm.Trim());
@@ -119,7 +120,81 @@ public class KeellsCollector : ISupermarketCollector
             var activeOutlet = !string.IsNullOrWhiteSpace(preferredOutlet) ? preferredOutlet : _options.OutletCode;
             _logger.LogInformation("Keells guest session initialized (Outlet: {Outlet}).", activeOutlet);
 
-            // Step 2: Query GetItemDetails per search term with safe rate-limited pagination
+            // Step 1b: Discover departments and sub-departments from GetInitialDataCollection
+            var subDeptLookup = _options.EnableCategoryDiscovery
+                ? await FetchCategoryMetadataAsync(activeOutlet, guestSessionId, cancellationToken)
+                : new Dictionary<string, KeellsSubDeptInfo>(StringComparer.OrdinalIgnoreCase);
+
+            var subDeptsToCrawl = _options.EnableCategoryDiscovery
+                ? SelectRepresentativeSubDepartments(subDeptLookup)
+                : new List<string>();
+
+            if (subDeptsToCrawl.Count > 0)
+            {
+                _logger.LogInformation("Keells discovered {TotalSubDepts} sub-departments; crawling {SelectedCount} across all departments.",
+                    subDeptLookup.Count, subDeptsToCrawl.Count);
+            }
+
+            // Step 2a: Crawl discovered sub-departments with rate-limited pagination
+            foreach (var subDeptCode in subDeptsToCrawl)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    break;
+
+                for (int page = 0; page < 2; page++)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                        break;
+
+                    int fromCount = page * _options.PageSize;
+                    var url = BuildGetItemDetailsUrl(fromCount, _options.PageSize, activeOutlet, null, subDeptCode);
+
+                    var (statusCode, body, errorMsg) = await FetchWithBoundedRetriesAsync(url, guestSessionId, cancellationToken);
+
+                    if (statusCode == HttpStatusCode.Unauthorized || statusCode == HttpStatusCode.Forbidden)
+                    {
+                        var blockMsg = $"GetItemDetails returned HTTP {(int)statusCode} {statusCode} even with a public guest session. Bypassing access controls is prohibited.";
+                        _logger.LogWarning("Keells Super collection blocked at subDept '{SubDept}' page {Page}: {Message}", subDeptCode, page, blockMsg);
+                        return BlockedResult(blockMsg, totalChecked);
+                    }
+
+                    if (statusCode == null || (int)statusCode < 200 || (int)statusCode >= 300)
+                    {
+                        _logger.LogWarning("Keells subDept '{SubDept}' page {Page} returned {Error}; skipping sub-department.", subDeptCode, page, errorMsg);
+                        break;
+                    }
+
+                    var pageResult = ParseResponse(body ?? string.Empty, activeOutlet, DateTime.UtcNow, subDeptLookup);
+                    totalChecked += pageResult.TotalRawCount;
+
+                    if (pageResult.TotalRawCount == 0)
+                        break;
+
+                    int addedThisPage = 0;
+                    foreach (var item in pageResult.ValidatedItems)
+                    {
+                        if (seenItemIds.Add(item.SourceProductId))
+                        {
+                            collected.Add(item);
+                            addedThisPage++;
+                        }
+                    }
+
+                    _logger.LogInformation("Keells subDept '{SubDept}' page {Page}: raw={RawCount}, newUnique={Added}.",
+                        subDeptCode, page, pageResult.TotalRawCount, addedThisPage);
+
+                    if (pageResult.PrimaryListCount < _options.PageSize || addedThisPage == 0)
+                        break;
+
+                    if (_options.RequestDelayMs > 0)
+                        await Task.Delay(Math.Min(_options.RequestDelayMs, 1000), cancellationToken);
+                }
+
+                if (_options.RequestDelayMs > 0)
+                    await Task.Delay(Math.Min(_options.RequestDelayMs, 800), cancellationToken);
+            }
+
+            // Step 2b: Query GetItemDetails per search term with safe rate-limited pagination
             foreach (var term in termsList)
             {
                 if (cancellationToken.IsCancellationRequested)
@@ -149,7 +224,7 @@ public class KeellsCollector : ISupermarketCollector
                         return FailedResult(failMsg, collected, totalChecked);
                     }
 
-                    var pageResult = ParseResponse(body ?? string.Empty, activeOutlet, DateTime.UtcNow);
+                    var pageResult = ParseResponse(body ?? string.Empty, activeOutlet, DateTime.UtcNow, subDeptLookup);
                     totalChecked += pageResult.TotalRawCount;
 
                     if (pageResult.TotalRawCount == 0)
@@ -335,7 +410,11 @@ public class KeellsCollector : ISupermarketCollector
         return (null, null, "Exceeded maximum retry attempts.");
     }
 
-    public KeellsParseResult ParseResponse(string json, string outletCode, DateTime observedAt)
+    public KeellsParseResult ParseResponse(
+        string json,
+        string outletCode,
+        DateTime observedAt,
+        IReadOnlyDictionary<string, KeellsSubDeptInfo>? subDeptLookup = null)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -407,6 +486,21 @@ public class KeellsCollector : ISupermarketCollector
                 ? dto.ImageUrl.Trim()
                 : null;
 
+            string? rawCategory = null;
+            if (subDeptLookup != null && !string.IsNullOrWhiteSpace(dto.SubDepartmentCode) &&
+                subDeptLookup.TryGetValue(dto.SubDepartmentCode.Trim(), out var subInfo))
+            {
+                rawCategory = !string.IsNullOrWhiteSpace(subInfo.SubDepartmentName)
+                    ? subInfo.SubDepartmentName
+                    : subInfo.DepartmentName;
+            }
+
+            var normalizedCategory = CategoryNormalizer.NormalizeCategory(
+                rawCategory,
+                cleanName,
+                dto.DepartmentCode,
+                dto.SubDepartmentCode);
+
             var rawItem = new RawProductItem
             {
                 SourceSupermarketSlug = SupermarketSlug,
@@ -421,7 +515,7 @@ public class KeellsCollector : ISupermarketCollector
                 Barcode = null,
                 Quantity = quantity,
                 Unit = unit,
-                Category = "Grocery",
+                Category = normalizedCategory,
                 AvailabilityStatus = availability,
                 ObservedAt = observedAt
             };
@@ -437,6 +531,89 @@ public class KeellsCollector : ISupermarketCollector
         }
 
         return new KeellsParseResult(combined.Count, primaryList.Count, validated);
+    }
+
+    private async Task<Dictionary<string, KeellsSubDeptInfo>> FetchCategoryMetadataAsync(
+        string outletCode,
+        string guestSessionId,
+        CancellationToken cancellationToken)
+    {
+        var map = new Dictionary<string, KeellsSubDeptInfo>(StringComparer.OrdinalIgnoreCase);
+        var url = $"https://zebraliveback.keellssuper.com/2.0/WebV2/GetInitialDataCollection?locationCode={Uri.EscapeDataString(outletCode)}&shippingDetailsId=0";
+
+        var (statusCode, body, err) = await FetchWithBoundedRetriesAsync(url, guestSessionId, cancellationToken);
+        if (statusCode == null || (int)statusCode < 200 || (int)statusCode >= 300 || string.IsNullOrWhiteSpace(body))
+        {
+            _logger.LogWarning("Keells GetInitialDataCollection unavailable ({Error}); using code-based category normalization.", err);
+            return map;
+        }
+
+        try
+        {
+            var envelope = JsonSerializer.Deserialize<KeellsInitialDataEnvelope>(body, JsonOptions);
+            var depts = envelope?.Result?.DepartmentV2s ?? new List<KeellsDepartmentDto>();
+            var subDepts = envelope?.Result?.SubDepartmentV2s ?? new List<KeellsSubDepartmentDto>();
+
+            var deptMap = depts
+                .Where(d => d.DepartmentID > 0)
+                .ToDictionary(d => d.DepartmentID, d => d);
+
+            foreach (var sub in subDepts)
+            {
+                if (string.IsNullOrWhiteSpace(sub.SubDepartmentCode))
+                    continue;
+
+                deptMap.TryGetValue(sub.DepartmentID, out var dept);
+                var code = sub.SubDepartmentCode.Trim();
+                map[code] = new KeellsSubDeptInfo(
+                    code,
+                    sub.SubDepartmentName?.Trim() ?? string.Empty,
+                    dept?.DepartmentCode?.Trim() ?? string.Empty,
+                    dept?.DepartmentName?.Trim() ?? string.Empty);
+            }
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "Failed to parse Keells GetInitialDataCollection JSON.");
+        }
+
+        return map;
+    }
+
+    private static List<string> SelectRepresentativeSubDepartments(IReadOnlyDictionary<string, KeellsSubDeptInfo> lookup)
+    {
+        if (lookup.Count == 0)
+        {
+            // Known public subDepartmentCodes fallback if initial metadata call is unavailable
+            return new List<string> { "V", "F", "M", "S", "D", "B0G", "B0H", "C0P", "KW2", "GC3", "GRC", "H2A" };
+        }
+
+        // Select up to 3 sub-departments per department (excluding Hampers & Vouchers 'U')
+        // so all 11 PriceWise LK categories are covered without excessive request volume.
+        var selected = new List<string>();
+        var grouped = lookup.Values
+            .Where(s => !string.Equals(s.DepartmentCode, "U", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(s => string.IsNullOrWhiteSpace(s.DepartmentCode) ? "OTHER" : s.DepartmentCode, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var grp in grouped)
+        {
+            var priority = grp.OrderBy(s => s.SubDepartmentCode, StringComparer.OrdinalIgnoreCase).Take(3);
+            foreach (var item in priority)
+            {
+                selected.Add(item.SubDepartmentCode);
+            }
+        }
+
+        // Always ensure Eggs (GC3), Bakery (KW2/GW2), Milk (B0G), and Personal Care (H2A) are included if present
+        foreach (var essential in new[] { "GC3", "KW2", "GW2", "B0G", "H2A", "GRC", "B0H", "C0P", "C0I" })
+        {
+            if (lookup.ContainsKey(essential) && !selected.Contains(essential, StringComparer.OrdinalIgnoreCase))
+            {
+                selected.Add(essential);
+            }
+        }
+
+        return selected;
     }
 
     private CollectorResult BlockedResult(string message, int totalChecked) => new()
@@ -569,6 +746,69 @@ public class KeellsItemDto
 
     [JsonPropertyName("discountPercentage")]
     public decimal? DiscountPercentage { get; set; }
+
+    [JsonPropertyName("departmentCode")]
+    [JsonConverter(typeof(FlexibleStringConverter))]
+    public string? DepartmentCode { get; set; }
+
+    [JsonPropertyName("subDepartmentCode")]
+    [JsonConverter(typeof(FlexibleStringConverter))]
+    public string? SubDepartmentCode { get; set; }
+
+    [JsonPropertyName("categoryCode")]
+    [JsonConverter(typeof(FlexibleStringConverter))]
+    public string? CategoryCode { get; set; }
+}
+
+public record KeellsSubDeptInfo(
+    string SubDepartmentCode,
+    string SubDepartmentName,
+    string DepartmentCode,
+    string DepartmentName);
+
+public class KeellsInitialDataEnvelope
+{
+    [JsonPropertyName("statusCode")]
+    public int StatusCode { get; set; }
+
+    [JsonPropertyName("result")]
+    public KeellsInitialDataResult? Result { get; set; }
+}
+
+public class KeellsInitialDataResult
+{
+    [JsonPropertyName("departmentV2s")]
+    public List<KeellsDepartmentDto>? DepartmentV2s { get; set; }
+
+    [JsonPropertyName("subDepartmentV2s")]
+    public List<KeellsSubDepartmentDto>? SubDepartmentV2s { get; set; }
+}
+
+public class KeellsDepartmentDto
+{
+    [JsonPropertyName("departmentID")]
+    public int DepartmentID { get; set; }
+
+    [JsonPropertyName("departmentCode")]
+    public string? DepartmentCode { get; set; }
+
+    [JsonPropertyName("departmentName")]
+    public string? DepartmentName { get; set; }
+}
+
+public class KeellsSubDepartmentDto
+{
+    [JsonPropertyName("subDepartmentID")]
+    public int SubDepartmentID { get; set; }
+
+    [JsonPropertyName("departmentID")]
+    public int DepartmentID { get; set; }
+
+    [JsonPropertyName("subDepartmentCode")]
+    public string? SubDepartmentCode { get; set; }
+
+    [JsonPropertyName("subDepartmentName")]
+    public string? SubDepartmentName { get; set; }
 }
 
 public class FlexibleStringConverter : JsonConverter<string?>

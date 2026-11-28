@@ -152,7 +152,7 @@ public class KeellsCollectorTests
             return Task.FromResult(new HttpResponseMessage(blockCode));
         });
 
-        var collector = CreateCollector(handler, new KeellsCollectorOptions { MaxRetries = 2, RequestDelayMs = 0 });
+        var collector = CreateCollector(handler, new KeellsCollectorOptions { MaxRetries = 2, RequestDelayMs = 0, EnableCategoryDiscovery = false });
         var result = await collector.CollectProductsAsync(new[] { "milk" });
 
         Assert.False(result.Success);
@@ -181,7 +181,7 @@ public class KeellsCollectorTests
             return Task.FromResult(new HttpResponseMessage(blockCode));
         });
 
-        var collector = CreateCollector(handler, new KeellsCollectorOptions { MaxRetries = 2, RequestDelayMs = 0 });
+        var collector = CreateCollector(handler, new KeellsCollectorOptions { MaxRetries = 2, RequestDelayMs = 0, EnableCategoryDiscovery = false });
         var result = await collector.CollectProductsAsync(new[] { "milk" });
 
         Assert.False(result.Success);
@@ -252,7 +252,8 @@ public class KeellsCollectorTests
         {
             PageSize = 2,
             MaxPagesPerTerm = 10,
-            RequestDelayMs = 0
+            RequestDelayMs = 0,
+            EnableCategoryDiscovery = false
         });
 
         var result = await collector.CollectProductsAsync(new[] { "milk" });
@@ -282,7 +283,7 @@ public class KeellsCollectorTests
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
         });
 
-        var collector = CreateCollector(handler, new KeellsCollectorOptions { MaxRetries = 1, RequestDelayMs = 0 });
+        var collector = CreateCollector(handler, new KeellsCollectorOptions { MaxRetries = 1, RequestDelayMs = 0, EnableCategoryDiscovery = false });
         var result = await collector.CollectProductsAsync(new[] { "milk" });
 
         Assert.False(result.Success);

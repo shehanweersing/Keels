@@ -336,6 +336,29 @@ public class SupabaseStorageService : IStorageService
             {
                 // Reuse existing canonical product identity — idempotent across repeated runs
                 canonical = existingCanonical;
+
+                // Update canonical category if re-categorization improved/normalized it
+                if (!string.IsNullOrWhiteSpace(rawItem.Category) &&
+                    !string.Equals(existingCanonical.Category, rawItem.Category, StringComparison.Ordinal))
+                {
+                    try
+                    {
+                        using var catReq = CreatePostgRestRequest(HttpMethod.Patch, $"products?id=eq.{existingCanonical.Id}");
+                        catReq.Content = new StringContent(
+                            JsonSerializer.Serialize(new { category = rawItem.Category }, JsonOptions),
+                            Encoding.UTF8,
+                            "application/json");
+                        using var catResp = await _httpClient.SendAsync(catReq, cancellationToken);
+                        if (catResp.IsSuccessStatusCode)
+                        {
+                            existingCanonical.Category = rawItem.Category;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Could not update category for product {ProductId}: {Message}", existingCanonical.Id, ex.Message);
+                    }
+                }
             }
             else
             {

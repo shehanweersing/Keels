@@ -58,3 +58,19 @@ export interface CollectorRun {
   ProductsUpdated: number;
   ErrorMessage?: string | null;
 }
+
+export const STANDARD_CATEGORIES = [
+  'Fruits',
+  'Vegetables',
+  'Meat',
+  'Seafood',
+  'Dairy & Eggs',
+  'Bakery',
+  'Frozen Food',
+  'Grocery',
+  'Beverages',
+  'Household',
+  'Personal Care',
+] as const;
+
+export type StandardCategory = typeof STANDARD_CATEGORIES[number];

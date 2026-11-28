@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import type { VerifiedProduct, Supermarket } from '../types';
+import { STANDARD_CATEGORIES, type VerifiedProduct, type Supermarket } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { EmptyState } from '../components/EmptyState';
 import { StatusBadge } from '../components/StatusBadge';
-import { Search, Sparkles, ShieldCheck, ArrowRight, Store, Scale } from 'lucide-react';
+import { Search, Sparkles, ShieldCheck, ArrowRight, Store, Scale, LayoutGrid } from 'lucide-react';
 
 interface HomePageProps {
   products: VerifiedProduct[];
@@ -32,7 +32,10 @@ export const HomePage: React.FC<HomePageProps> = ({
   const multiOffers = products.filter(p => new Set(p.Offers.map(o => o.SupermarketSlug)).size >= 2);
   const recentProducts = products.slice(0, 8);
 
-  const categories = Array.from(new Set(products.map(p => p.Category))).slice(0, 6);
+  const categoryCounts = STANDARD_CATEGORIES.map(cat => ({
+    name: cat,
+    count: products.filter(p => p.Category === cat).length
+  }));
 
   return (
     <div className="space-y-12 pb-12">
@@ -122,6 +125,45 @@ export const HomePage: React.FC<HomePageProps> = ({
                 {s.StatusReason || 'Integration active and monitored.'}
               </p>
             </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Browse by Category */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <LayoutGrid className="w-5 h-5 text-emerald-600" />
+              <h3 className="text-xl font-bold text-slate-900">Browse by Category</h3>
+            </div>
+            <p className="text-xs text-slate-500">
+              Explore verified supermarket products organized into standardized Sri Lankan grocery categories.
+            </p>
+          </div>
+          <button
+            onClick={() => onNavigate('search', { category: 'all', query: '' })}
+            className="text-sm font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1"
+          >
+            <span>View All Categories</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          {categoryCounts.map(cat => (
+            <button
+              key={cat.name}
+              onClick={() => onNavigate('search', { category: cat.name, query: '' })}
+              className="text-left p-3.5 rounded-xl bg-white border border-slate-200/80 hover:border-emerald-400 hover:shadow-md transition group"
+            >
+              <div className="font-bold text-sm text-slate-900 group-hover:text-emerald-700 transition truncate">
+                {cat.name}
+              </div>
+              <div className="text-xs text-slate-500 mt-1">
+                {cat.count} {cat.count === 1 ? 'item' : 'items'}
+              </div>
+            </button>
           ))}
         </div>
       </section>

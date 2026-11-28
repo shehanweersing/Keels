@@ -28,39 +28,76 @@ public class CargillsCollector : ISupermarketCollector
         _logger = logger;
     }
 
+    private static readonly string[] CategoryCoverageTerms =
+    {
+        "apple", "banana", "orange",
+        "tomato", "carrot", "potato", "onion",
+        "chicken", "beef", "sausage",
+        "fish", "prawns", "tuna",
+        "milk", "egg", "cheese", "yoghurt", "butter",
+        "bread", "cake", "bun",
+        "ice cream", "frozen", "nuggets",
+        "rice", "dhal", "sugar", "oil", "biscuit", "noodles",
+        "tea", "coffee", "juice", "water",
+        "soap", "detergent", "dishwash", "tissue",
+        "toothpaste", "shampoo", "lotion"
+    };
+
     public async Task<CollectorResult> CollectProductsAsync(IEnumerable<string> searchTerms, CancellationToken cancellationToken = default)
     {
         var collected = new List<RawProductItem>();
         var seenProductIds = new HashSet<string>();
         int totalChecked = 0;
 
-        _logger.LogInformation("Starting Cargills Food City price collection...");
+        var expandedTerms = new HashSet<string>(
+            (searchTerms ?? Array.Empty<string>()).Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var catTerm in CategoryCoverageTerms)
+        {
+            expandedTerms.Add(catTerm);
+        }
+
+        _logger.LogInformation("Starting Cargills Food City price collection across {Count} category-covering terms...", expandedTerms.Count);
 
         try
         {
-            foreach (var term in searchTerms)
+            foreach (var term in expandedTerms)
             {
                 if (cancellationToken.IsCancellationRequested)
                     break;
 
                 _logger.LogInformation("Querying Cargills for term '{Term}'...", term);
 
-                using var request = new HttpRequestMessage(HttpMethod.Post, "https://cargillsonline.com/Web/GetSearchBarProductsV1");
-                request.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PriceWiseLK/1.0 (+https://github.com/pricewise-lk)");
-                request.Headers.Add("X-Requested-With", "XMLHttpRequest");
-                request.Headers.Add("Cookie", "ASP.NET_Pincode=Colombo; ASP.NET_WebStoreType=1; Asp.Net_WebStoreId=1031");
-
-                var formValues = new Dictionary<string, string> { { "Search", term } };
-                request.Content = new FormUrlEncodedContent(formValues);
-
-                using var response = await _httpClient.SendAsync(request, cancellationToken);
-                if (!response.IsSuccessStatusCode)
+                string? json = null;
+                for (int attempt = 0; attempt <= 2; attempt++)
                 {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, "https://cargillsonline.com/Web/GetSearchBarProductsV1");
+                    request.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PriceWiseLK/1.0 (+https://github.com/pricewise-lk)");
+                    request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+                    request.Headers.Add("Cookie", "ASP.NET_Pincode=Colombo; ASP.NET_WebStoreType=1; Asp.Net_WebStoreId=1031");
+
+                    var formValues = new Dictionary<string, string> { { "Search", term } };
+                    request.Content = new FormUrlEncodedContent(formValues);
+
+                    using var response = await _httpClient.SendAsync(request, cancellationToken);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        json = await response.Content.ReadAsStringAsync(cancellationToken);
+                        break;
+                    }
+
+                    if (((int)response.StatusCode == 429 || (int)response.StatusCode >= 500) && attempt < 2)
+                    {
+                        await Task.Delay(1000 * (attempt + 1), cancellationToken);
+                        continue;
+                    }
+
                     _logger.LogWarning("Cargills search for '{Term}' returned HTTP status {StatusCode}.", term, response.StatusCode);
-                    continue;
+                    break;
                 }
 
-                var json = await response.Content.ReadAsStringAsync(cancellationToken);
+                if (string.IsNullOrWhiteSpace(json))
+                    continue;
                 var items = JsonSerializer.Deserialize<List<CargillsItemDto>>(json, new JsonSerializerOptions
                 {
                     PropertyNameCaseInsensitive = true
@@ -129,7 +166,7 @@ public class CargillsCollector : ISupermarketCollector
                         Barcode = null,
                         Quantity = quantity,
                         Unit = unit,
-                        Category = dto.MenuCategoryName ?? "Grocery",
+                        Category = CategoryNormalizer.NormalizeCategory(dto.MenuCategoryName, cleanName),
                         AvailabilityStatus = "unknown", // SearchBar API does not expose verified stock levels
                         ObservedAt = DateTime.UtcNow
                     };

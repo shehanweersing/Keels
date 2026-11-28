@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import type { VerifiedProduct, Supermarket } from '../types';
+import React, { useState, useMemo, useEffect } from 'react';
+import { STANDARD_CATEGORIES, type VerifiedProduct, type Supermarket } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { EmptyState } from '../components/EmptyState';
 import { Search, Filter, ArrowUpDown, X } from 'lucide-react';
@@ -8,6 +8,7 @@ interface SearchPageProps {
   products: VerifiedProduct[];
   supermarkets: Supermarket[];
   initialQuery?: string;
+  initialCategory?: string;
   onSelectProduct: (product: VerifiedProduct) => void;
 }
 
@@ -15,16 +16,29 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   products,
   supermarkets,
   initialQuery = '',
+  initialCategory = 'all',
   onSelectProduct
 }) => {
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [selectedSupermarket, setSelectedSupermarket] = useState<string>('all');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [sortBy, setSortBy] = useState<'price_asc' | 'price_desc' | 'name' | 'difference'>('price_asc');
 
-  // Categories list
+  useEffect(() => {
+    setSearchQuery(initialQuery);
+  }, [initialQuery]);
+
+  useEffect(() => {
+    setSelectedCategory(initialCategory || 'all');
+  }, [initialCategory]);
+
+  // Categories list: all 11 standard categories plus any extras present in data
   const categories = useMemo(() => {
-    return Array.from(new Set(products.map(p => p.Category))).sort();
+    const set = new Set<string>(STANDARD_CATEGORIES);
+    for (const p of products) {
+      if (p.Category) set.add(p.Category);
+    }
+    return Array.from(set);
   }, [products]);
 
   // Filtered and sorted products
@@ -90,6 +104,36 @@ export const SearchPage: React.FC<SearchPageProps> = ({
               <X className="w-5 h-5" />
             </button>
           )}
+        </div>
+
+        {/* Category Quick Pills */}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            onClick={() => setSelectedCategory('all')}
+            className={`px-3 py-1 rounded-full text-xs font-semibold transition border ${
+              selectedCategory === 'all'
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
+            }`}
+          >
+            All ({products.length})
+          </button>
+          {categories.map(cat => {
+            const count = products.filter(p => p.Category === cat).length;
+            return (
+              <button
+                key={cat}
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-3 py-1 rounded-full text-xs font-semibold transition border ${
+                  selectedCategory === cat
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
+                }`}
+              >
+                {cat} ({count})
+              </button>
+            );
+          })}
         </div>
 
         {/* Filter controls */}
