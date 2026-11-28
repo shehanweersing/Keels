@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { VerifiedProduct, Supermarket, CollectorRun } from '../types';
+import type { VerifiedProduct, StoreOffer, Supermarket, CollectorRun } from '../types';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -25,12 +25,16 @@ export function getDataSourceMode(): 'supabase_live' | 'local_snapshot' {
 
 export async function fetchVerifiedCatalog(): Promise<VerifiedProduct[]> {
   try {
-    // 1. If Supabase is configured, fetch all products using PostgREST pagination (avoids 1,000-row cap)
+    // 1. If Supabase is configured, fetch products using a two-pass approach.
+    //    Pass 1: products + store_products + supermarket metadata (no deep nested price join).
+    //    Pass 2: price_observations per store_product in batches.
+    //    This avoids PostgREST nested-join truncation that causes empty price_observations.
     if (supabase) {
       const pageSize = 1000;
-      const allRows: any[] = [];
+      const allProductRows: any[] = [];
       let from = 0;
 
+      // --- Pass 1: products → store_products → supermarkets ---
       while (true) {
         const { data, error } = await supabase
           .from('products')
@@ -55,12 +59,6 @@ export async function fetchVerifiedCatalog(): Promise<VerifiedProduct[]> {
                 id,
                 name,
                 slug
-              ),
-              price_observations (
-                price,
-                original_price,
-                currency,
-                observed_at
               )
             )
           `)
@@ -71,61 +69,113 @@ export async function fetchVerifiedCatalog(): Promise<VerifiedProduct[]> {
           console.error('Supabase products query error:', error.message);
           break;
         }
+        if (!data || data.length === 0) break;
 
-        if (!data || data.length === 0) {
-          break;
-        }
-
-        allRows.push(...data);
-        if (data.length < pageSize) {
-          break;
-        }
+        allProductRows.push(...data);
+        if (data.length < pageSize) break;
         from += pageSize;
       }
 
-      if (allRows.length > 0) {
-        // Transform Supabase relational data into VerifiedProduct view
-        return allRows.map((p: any) => {
-          const offers = (p.store_products || []).map((sp: any) => {
-            const obs = (sp.price_observations || []).sort(
-              (a: any, b: any) => new Date(b.observed_at).getTime() - new Date(a.observed_at).getTime()
-            );
-            const latest = obs[0];
-            return {
+      if (allProductRows.length === 0) {
+        // No products at all – fall through to static fallback
+        console.warn('Supabase returned 0 products.');
+      } else {
+        // --- Pass 2: fetch latest price_observation per store_product ---
+        // Collect all store_product IDs in one flat list
+        const storeProductIds: string[] = [];
+        for (const p of allProductRows) {
+          for (const sp of (p.store_products || [])) {
+            storeProductIds.push(sp.id);
+          }
+        }
+
+        // Build a map: store_product_id → { price, original_price, currency, observed_at, all_history[] }
+        const priceMap: Map<string, { latest: any; history: any[] }> = new Map();
+
+        if (storeProductIds.length > 0) {
+          // Fetch in chunks of 500 to stay inside URL/query limits
+          const chunkSize = 500;
+          for (let i = 0; i < storeProductIds.length; i += chunkSize) {
+            const chunk = storeProductIds.slice(i, i + chunkSize);
+            const { data: obsData, error: obsError } = await supabase
+              .from('price_observations')
+              .select('store_product_id, price, original_price, currency, observed_at')
+              .in('store_product_id', chunk)
+              .order('observed_at', { ascending: false });
+
+            if (obsError) {
+              console.error('Supabase price_observations query error:', obsError.message);
+            } else if (obsData) {
+              for (const obs of obsData) {
+                const spId: string = obs.store_product_id;
+                if (!priceMap.has(spId)) {
+                  // First row for this spId is the latest (we ordered DESC)
+                  priceMap.set(spId, { latest: obs, history: [obs] });
+                } else {
+                  priceMap.get(spId)!.history.push(obs);
+                }
+              }
+            }
+          }
+        }
+
+        // --- Build VerifiedProduct objects ---
+        const results: VerifiedProduct[] = [];
+
+        for (const p of allProductRows) {
+          const offers: StoreOffer[] = (p.store_products || []).flatMap((sp: any) => {
+            const priceEntry = priceMap.get(sp.id);
+            const latest = priceEntry?.latest ?? null;
+            const history = priceEntry?.history ?? [];
+
+            // Skip this store listing entirely if no valid price observation exists
+            if (!latest || typeof latest.price !== 'number' || latest.price <= 0) {
+              return [];
+            }
+
+            return [{
               StoreProductId: sp.id,
               SupermarketId: sp.supermarket_id,
               SupermarketName: sp.supermarkets?.name || 'Unknown',
               SupermarketSlug: sp.supermarkets?.slug || 'unknown',
               SourceProductId: sp.source_product_id,
               SourceProductName: sp.source_product_name,
-              ProductUrl: sp.product_url,
-              ImageUrl: sp.image_url,
-              AvailabilityStatus: sp.availability_status,
-              LastObservedAt: sp.last_observed_at,
-              CurrentPrice: latest?.price ?? 0,
-              OriginalPrice: latest?.original_price ?? null,
-              Currency: latest?.currency || 'LKR',
-              PriceHistory: obs.map((o: any) => ({
+              ProductUrl: sp.product_url || '',
+              ImageUrl: sp.image_url || null,
+              AvailabilityStatus: sp.availability_status || 'unknown',
+              LastObservedAt: latest.observed_at,
+              CurrentPrice: latest.price,
+              OriginalPrice: latest.original_price ?? null,
+              Currency: latest.currency || 'LKR',
+              PriceHistory: history.map((o: any) => ({
                 Price: o.price,
-                OriginalPrice: o.original_price,
+                OriginalPrice: o.original_price ?? null,
                 ObservedAt: o.observed_at
               }))
-            };
-          }).filter((o: any) => o.CurrentPrice > 0);
+            } as StoreOffer];
+          });
 
-          const distinctStores = new Set(offers.map((o: any) => o.SupermarketSlug));
+          // Skip products with no priced store listings entirely
+          if (offers.length === 0) continue;
+
+          const distinctStores = new Set(offers.map(o => o.SupermarketSlug));
           const supermarketCount = distinctStores.size;
-          const prices = offers.map((o: any) => o.CurrentPrice);
-          const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
-          const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
-          const cheapest = supermarketCount >= 2 ? offers.find((o: any) => o.CurrentPrice === minPrice) : null;
-          const priceDifference = supermarketCount >= 2 ? (maxPrice - minPrice) : 0;
+          const prices = offers.map(o => o.CurrentPrice);
+          const minPrice = Math.min(...prices);
+          const maxPrice = Math.max(...prices);
+          // CheapestSupermarket only shown if 2+ stores have this product
+          const cheapestOffer = supermarketCount >= 2 ? offers.find(o => o.CurrentPrice === minPrice) ?? null : null;
+          const priceDifference = supermarketCount >= 2 ? maxPrice - minPrice : 0;
 
-          return {
+          // Resolve brand: treat 'Generic' or blank as unknown
+          const rawBrand = (p.brand || '').trim();
+          const resolvedBrand = (rawBrand === '' || rawBrand.toLowerCase() === 'generic') ? 'Brand unknown' : rawBrand;
+
+          results.push({
             Id: p.id,
             CanonicalName: p.canonical_name,
-            Brand: p.brand,
-            Barcode: p.barcode,
+            Brand: resolvedBrand,
+            Barcode: p.barcode ?? null,
             Quantity: p.quantity,
             Unit: p.unit,
             Category: p.category,
@@ -134,10 +184,14 @@ export async function fetchVerifiedCatalog(): Promise<VerifiedProduct[]> {
             MinPrice: minPrice,
             MaxPrice: maxPrice,
             PriceDifference: priceDifference,
-            CheapestSupermarket: cheapest?.SupermarketName || null,
+            CheapestSupermarket: cheapestOffer?.SupermarketName ?? null,
             Offers: offers
-          };
-        });
+          });
+        }
+
+        if (results.length > 0) {
+          return results;
+        }
       }
     }
 

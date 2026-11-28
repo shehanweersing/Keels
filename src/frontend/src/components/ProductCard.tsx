@@ -11,11 +11,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
   const primaryOffer = product.Offers[0];
   const hasMultipleOffers = product.OffersCount > 1;
 
-  // Format currency
-  const formatPrice = (val?: number) => {
-    if (val === undefined || val === null) return 'N/A';
+  // Format currency — never show Rs. 0.00; show "Price unavailable" for missing/zero prices
+  const formatPrice = (val?: number | null): string => {
+    if (val === undefined || val === null || val <= 0) return 'Price unavailable';
     return `Rs. ${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
+
+  // Display brand — 'Generic', empty, or null → 'Brand unknown'
+  const displayBrand = (() => {
+    const b = (product.Brand || '').trim();
+    return b === '' || b.toLowerCase() === 'generic' || b.toLowerCase() === 'brand unknown' ? 'Brand unknown' : b;
+  })();
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 hover:shadow-lg transition-all duration-200 flex flex-col overflow-hidden group">
@@ -40,7 +46,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
 
         {/* Brand Tag */}
         <span className="absolute top-3 left-3 bg-white/90 backdrop-blur text-slate-700 text-[11px] font-semibold px-2 py-0.5 rounded-md border border-slate-200/80 shadow-xs">
-          {product.Brand}
+          {displayBrand}
         </span>
 
         {/* Multiple Offers / Price Difference Indicator */}
@@ -106,9 +112,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect }) =
             <div className="flex items-center gap-1.5 text-slate-500">
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
               <span>
-                {product.OffersCount === 1 
-                  ? `Verified at 1 store` 
-                  : `Comparing ${product.OffersCount} stores`}
+                {(() => {
+                  const storeCount = product.SupermarketCount ?? product.OffersCount;
+                  if (storeCount === 0) return 'Price unavailable';
+                  if (storeCount === 1) return 'Verified at 1 store';
+                  return `Comparing ${storeCount} stores`;
+                })()}
               </span>
             </div>
 

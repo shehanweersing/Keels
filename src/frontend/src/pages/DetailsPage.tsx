@@ -8,10 +8,16 @@ interface DetailsPageProps {
 }
 
 export const DetailsPage: React.FC<DetailsPageProps> = ({ product, onBack }) => {
-  const formatPrice = (val?: number | null) => {
-    if (val === undefined || val === null) return 'N/A';
+  const formatPrice = (val?: number | null): string => {
+    if (val === undefined || val === null || val <= 0) return 'Price unavailable';
     return `Rs. ${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
+
+  // Display brand — 'Generic', empty, or null → 'Brand unknown'
+  const displayBrand = (() => {
+    const b = (product.Brand || '').trim();
+    return b === '' || b.toLowerCase() === 'generic' || b.toLowerCase() === 'brand unknown' ? 'Brand unknown' : b;
+  })();
 
   const primaryImage = product.Offers.find(o => o.ImageUrl)?.ImageUrl;
 
@@ -46,7 +52,7 @@ export const DetailsPage: React.FC<DetailsPageProps> = ({ product, onBack }) => 
           <div className="flex-1 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                {product.Brand}
+                {displayBrand}
               </span>
               <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
                 {product.Category}
