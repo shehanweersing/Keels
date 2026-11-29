@@ -109,11 +109,27 @@ export const HomePage: React.FC<HomePageProps> = ({
     () =>
       STANDARD_CATEGORIES.map(cat => {
         const catProducts = products.filter(p => p.Category === cat);
-        const realImg = catProducts.map(p => getPrimaryImage(p)).find(Boolean) ?? null;
+        const staticImg = CATEGORY_IMAGES[cat];
+        let dynamicImg: string | null = null;
+        if (!staticImg) {
+          const preferredPattern =
+            cat === 'Household'
+              ? /detergent|washing powder|dishwash|harpic|sunlight|vim|cleaner/i
+              : cat === 'Personal Care'
+                ? /shampoo|body wash|dove|sunsilk|lotion|face wash|lifebuoy/i
+                : null;
+          const preferredProduct = preferredPattern
+            ? catProducts.find(p => preferredPattern.test(p.CanonicalName) && Boolean(getPrimaryImage(p)))
+            : undefined;
+          dynamicImg = preferredProduct
+            ? getPrimaryImage(preferredProduct)
+            : (catProducts.map(p => getPrimaryImage(p)).find(Boolean) ?? null);
+        }
         return {
           name: cat,
           count: catProducts.length,
-          imageUrl: CATEGORY_IMAGES[cat] ?? realImg,
+          imageUrl: staticImg ?? dynamicImg,
+          isPackshot: !staticImg && Boolean(dynamicImg),
         };
       }),
     [products]
@@ -263,7 +279,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               onClick={() => onNavigate('search', { category: cat.name, query: '' })}
               className="text-left rounded-2xl bg-white border border-slate-200/90 hover:border-[#163F30] hover:shadow-md transition group overflow-hidden flex flex-col"
             >
-              <div className="w-full aspect-[4/3] bg-[#FAF9F6] overflow-hidden border-b border-slate-100 flex items-center justify-center">
+              <div className={`w-full aspect-[4/3] overflow-hidden border-b border-slate-100 flex items-center justify-center ${cat.isPackshot ? 'bg-white p-3' : 'bg-[#FAF9F6]'}`}>
                 {cat.imageUrl ? (
                   <img
                     src={cat.imageUrl}
@@ -272,7 +288,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                     height={240}
                     loading="lazy"
                     decoding="async"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    className={`w-full h-full group-hover:scale-105 transition-transform duration-300 ${
+                      cat.isPackshot ? 'object-contain mix-blend-multiply' : 'object-cover'
+                    }`}
                   />
                 ) : (
                   <ShoppingBag className="w-7 h-7 text-slate-300" />
