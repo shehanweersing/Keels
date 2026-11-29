@@ -121,9 +121,14 @@ public class SupabaseStorageService : IStorageService
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
             var list = JsonSerializer.Deserialize<List<Supermarket>>(json, JsonOptions) ?? new List<Supermarket>();
-            if (list.Count == 0)
+            var defaults = GetDefaultSupermarkets();
+            var missing = defaults
+                .Where(d => !list.Any(existing => string.Equals(existing.Slug, d.Slug, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            if (missing.Count > 0)
             {
-                list = await SeedDefaultSupermarketsAsync(cancellationToken);
+                var seeded = await SeedSupermarketsAsync(missing, cancellationToken);
+                list.AddRange(seeded);
             }
             return list;
         }
@@ -134,44 +139,62 @@ public class SupabaseStorageService : IStorageService
         }
     }
 
-    private async Task<List<Supermarket>> SeedDefaultSupermarketsAsync(CancellationToken cancellationToken)
+    private static List<Supermarket> GetDefaultSupermarkets() => new()
     {
-        var defaults = new List<Supermarket>
+        new Supermarket
         {
-            new Supermarket
-            {
-                Id = Guid.Parse("a1000000-0000-0000-0000-000000000001"),
-                Name = "Cargills Food City",
-                Slug = "cargills",
-                WebsiteUrl = "https://cargillsonline.com/Web/",
-                IntegrationStatus = "active",
-                StatusReason = "Verified live public JSON search API with full product metadata and exact LKR pricing."
-            },
-            new Supermarket
-            {
-                Id = Guid.Parse("a2000000-0000-0000-0000-000000000002"),
-                Name = "Arpico Supercentre",
-                Slug = "arpico",
-                WebsiteUrl = "https://myarpico.com/shop/",
-                IntegrationStatus = "active",
-                StatusReason = "Verified live public OpenCart search catalog permitted under robots.txt content signals."
-            },
-            new Supermarket
-            {
-                Id = Guid.Parse("a3000000-0000-0000-0000-000000000003"),
-                Name = "Keells Super",
-                Slug = "keells",
-                WebsiteUrl = "https://www.keellssuper.com/",
-                IntegrationStatus = "pending",
-                StatusReason = "Pending initial verified Guest Browsing collection."
-            }
-        };
+            Id = Guid.Parse("a1000000-0000-0000-0000-000000000001"),
+            Name = "Cargills Food City",
+            Slug = "cargills",
+            WebsiteUrl = "https://cargillsonline.com/Web/",
+            IntegrationStatus = "active",
+            StatusReason = "Verified live public JSON search API with full product metadata and exact LKR pricing."
+        },
+        new Supermarket
+        {
+            Id = Guid.Parse("a2000000-0000-0000-0000-000000000002"),
+            Name = "Arpico Supercentre",
+            Slug = "arpico",
+            WebsiteUrl = "https://myarpico.com/shop/",
+            IntegrationStatus = "active",
+            StatusReason = "Verified live public OpenCart search catalog permitted under robots.txt content signals."
+        },
+        new Supermarket
+        {
+            Id = Guid.Parse("a3000000-0000-0000-0000-000000000003"),
+            Name = "Keells Super",
+            Slug = "keells",
+            WebsiteUrl = "https://www.keellssuper.com/",
+            IntegrationStatus = "pending",
+            StatusReason = "Pending initial verified Guest Browsing collection."
+        },
+        new Supermarket
+        {
+            Id = Guid.Parse("a4000000-0000-0000-0000-000000000004"),
+            Name = "Glomark",
+            Slug = "glomark",
+            WebsiteUrl = "https://glomark.lk/",
+            IntegrationStatus = "pending",
+            StatusReason = "Pending initial verified department JSON collection."
+        },
+        new Supermarket
+        {
+            Id = Guid.Parse("a5000000-0000-0000-0000-000000000005"),
+            Name = "SPAR Supermarket",
+            Slug = "spar",
+            WebsiteUrl = "https://spar2u.lk/",
+            IntegrationStatus = "pending",
+            StatusReason = "Pending initial verified Shopify JSON catalog collection."
+        }
+    };
 
+    private async Task<List<Supermarket>> SeedSupermarketsAsync(List<Supermarket> toSeed, CancellationToken cancellationToken)
+    {
         try
         {
             using var req = CreatePostgRestRequest(HttpMethod.Post, "supermarkets?on_conflict=slug");
             req.Headers.Add("Prefer", "resolution=merge-duplicates,return=representation");
-            var payload = defaults.Select(s => new
+            var payload = toSeed.Select(s => new
             {
                 id = s.Id,
                 name = s.Name,
@@ -184,8 +207,8 @@ public class SupabaseStorageService : IStorageService
             var resp = await _httpClient.SendAsync(req, cancellationToken);
             if (resp.IsSuccessStatusCode)
             {
-                _logger.LogInformation("Successfully initialized default supermarkets in Supabase database.");
-                return defaults;
+                _logger.LogInformation("Successfully initialized {Count} missing supermarket(s) in Supabase database.", toSeed.Count);
+                return toSeed;
             }
             else
             {

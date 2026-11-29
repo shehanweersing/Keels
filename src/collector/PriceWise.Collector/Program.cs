@@ -336,6 +336,22 @@ public class Program
             return new KeellsCollector(client, logger);
         });
 
+        services.AddTransient<ISupermarketCollector, GlomarkCollector>(sp =>
+        {
+            var client = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(35);
+            var logger = sp.GetRequiredService<ILogger<GlomarkCollector>>();
+            return new GlomarkCollector(client, logger);
+        });
+
+        services.AddTransient<ISupermarketCollector, SparCollector>(sp =>
+        {
+            var client = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(35);
+            var logger = sp.GetRequiredService<ILogger<SparCollector>>();
+            return new SparCollector(client, logger);
+        });
+
         return 0;
     }
 

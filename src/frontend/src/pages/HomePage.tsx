@@ -126,7 +126,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </h1>
 
           <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto">
-            Side-by-side verified shelf prices from Cargills Food City, Arpico Supercentre, and Keells Super — with real observation timestamps and zero fabricated prices.
+            Side-by-side verified shelf prices from Cargills Food City, Arpico Supercentre, Keells Super, Glomark, and SPAR — with real observation timestamps and zero fabricated prices.
           </p>
 
           {/* Search Bar */}
@@ -392,19 +392,19 @@ export const HomePage: React.FC<HomePageProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {supermarkets.map(s => (
-            <div key={s.Slug} className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between">
-              <div className="flex items-start justify-between gap-2">
-                <span className="font-display font-bold text-slate-900 text-sm">{s.Name}</span>
-                <StatusBadge status={s.IntegrationStatus} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            {supermarkets.map(s => (
+              <div key={s.Slug} className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-display font-bold text-slate-900 text-sm">{s.Name}</span>
+                  <StatusBadge status={s.IntegrationStatus} />
+                </div>
+                <p className="mt-2 text-xs text-slate-600 line-clamp-2">
+                  {s.StatusReason || 'Integration monitored.'}
+                </p>
               </div>
-              <p className="mt-2 text-xs text-slate-600 line-clamp-2">
-                {s.StatusReason || 'Integration monitored.'}
-              </p>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
       </section>
     </div>
   );

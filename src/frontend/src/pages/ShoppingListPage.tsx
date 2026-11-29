@@ -63,7 +63,7 @@ export const ShoppingListPage: React.FC<ShoppingListPageProps> = ({
 
   // Compute store-by-store basket totals using ONLY verified positive prices
   const storeTotals = useMemo(() => {
-    const slugs = ['cargills', 'arpico', 'keells'];
+    const slugs = ['cargills', 'arpico', 'keells', 'glomark', 'spar'];
     return slugs.map(slug => {
       const storeMeta = supermarkets.find(s => s.Slug === slug);
       let total = 0;
@@ -221,11 +221,10 @@ export const ShoppingListPage: React.FC<ShoppingListPageProps> = ({
                         {product.Offers.map(o => (
                           <span
                             key={o.StoreProductId}
-                            className={`px-2 py-0.5 rounded border tabular-nums ${
-                              o.CurrentPrice === product.MinPrice
+                            className={`px-2 py-0.5 rounded border tabular-nums ${o.CurrentPrice === product.MinPrice
                                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800 font-semibold'
                                 : 'bg-slate-50 border-slate-200 text-slate-600'
-                            }`}
+                              }`}
                           >
                             {o.SupermarketName.split(' ')[0]}: {formatPrice(o.CurrentPrice)}
                           </span>
@@ -294,11 +293,10 @@ export const ShoppingListPage: React.FC<ShoppingListPageProps> = ({
               {storeTotals.map(st => (
                 <div
                   key={st.slug}
-                  className={`p-3.5 rounded-2xl border ${
-                    st.isComplete
+                  className={`p-3.5 rounded-2xl border ${st.isComplete
                       ? 'bg-emerald-50/50 border-emerald-200'
                       : 'bg-slate-50 border-slate-200/80'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-sm text-slate-900">{st.name}</span>

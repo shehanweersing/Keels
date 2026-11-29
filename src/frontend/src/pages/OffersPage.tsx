@@ -64,6 +64,8 @@ export const OffersPage: React.FC<OffersPageProps> = ({
               <option value="cargills">Cargills Food City</option>
               <option value="arpico">Arpico Supercentre</option>
               <option value="keells">Keells Super</option>
+              <option value="glomark">Glomark</option>
+              <option value="spar">SPAR Supermarket</option>
             </select>
           </div>
         </div>

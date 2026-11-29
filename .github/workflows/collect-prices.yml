@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       supermarket:
-        description: 'Supermarket adapter to run (all, cargills, arpico, keells)'
+        description: 'Supermarket adapter to run (all, cargills, arpico, keells, glomark, spar)'
         required: true
         default: 'all'
         type: choice
@@ -16,6 +16,8 @@ on:
           - cargills
           - arpico
           - keells
+          - glomark
+          - spar
       search_terms:
         description: 'Comma-separated search keywords'
         required: false
