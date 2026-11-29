@@ -67,6 +67,35 @@ public class SupabaseStorageService : IStorageService
         return request;
     }
 
+    private async Task<HttpResponseMessage> SendWithTransientRetryAsync(
+        Func<HttpRequestMessage> requestFactory,
+        CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt <= 2; attempt++)
+        {
+            using var req = requestFactory();
+            try
+            {
+                var resp = await _httpClient.SendAsync(req, cancellationToken);
+                if (((int)resp.StatusCode == 429 || (int)resp.StatusCode >= 500) && attempt < 2)
+                {
+                    resp.Dispose();
+                    await Task.Delay(1200 * (attempt + 1), cancellationToken);
+                    continue;
+                }
+                return resp;
+            }
+            catch (Exception ex) when ((ex is HttpRequestException || ex is TaskCanceledException) && !cancellationToken.IsCancellationRequested && attempt < 2)
+            {
+                _logger?.LogWarning("Transient Supabase HTTP error (attempt {Attempt}/3): {Message}", attempt + 1, ex.Message);
+                await Task.Delay(1200 * (attempt + 1), cancellationToken);
+            }
+        }
+
+        using var finalReq = requestFactory();
+        return await _httpClient.SendAsync(finalReq, cancellationToken);
+    }
+
     public async Task<List<Product>> GetCanonicalProductsAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -445,22 +474,25 @@ public class SupabaseStorageService : IStorageService
             }
 
             // Upsert store_products
-            using var spReq = CreatePostgRestRequest(HttpMethod.Post, "store_products?on_conflict=supermarket_id,source_product_id");
-            spReq.Headers.Add("Prefer", "resolution=merge-duplicates,return=representation");
-            var spPayload = new
+            using var spResp = await SendWithTransientRetryAsync(() =>
             {
-                supermarket_id = supermarket.Id,
-                store_location_id = storeLocationId,
-                product_id = canonical.Id,
-                source_product_id = rawItem.SourceProductId,
-                source_product_name = rawItem.SourceProductName,
-                product_url = rawItem.ProductUrl,
-                image_url = rawItem.ImageUrl,
-                availability_status = rawItem.AvailabilityStatus,
-                last_observed_at = rawItem.ObservedAt
-            };
-            spReq.Content = new StringContent(JsonSerializer.Serialize(spPayload, JsonOptions), Encoding.UTF8, "application/json");
-            using var spResp = await _httpClient.SendAsync(spReq, cancellationToken);
+                var spReq = CreatePostgRestRequest(HttpMethod.Post, "store_products?on_conflict=supermarket_id,source_product_id");
+                spReq.Headers.Add("Prefer", "resolution=merge-duplicates,return=representation");
+                var spPayload = new
+                {
+                    supermarket_id = supermarket.Id,
+                    store_location_id = storeLocationId,
+                    product_id = canonical.Id,
+                    source_product_id = rawItem.SourceProductId,
+                    source_product_name = rawItem.SourceProductName,
+                    product_url = rawItem.ProductUrl,
+                    image_url = rawItem.ImageUrl,
+                    availability_status = rawItem.AvailabilityStatus,
+                    last_observed_at = rawItem.ObservedAt
+                };
+                spReq.Content = new StringContent(JsonSerializer.Serialize(spPayload, JsonOptions), Encoding.UTF8, "application/json");
+                return spReq;
+            }, cancellationToken);
 
             Guid storeProductId = Guid.Empty;
             if (spResp.IsSuccessStatusCode)
@@ -491,18 +523,21 @@ public class SupabaseStorageService : IStorageService
             }
 
             // Insert price observation
-            using var obsReq = CreatePostgRestRequest(HttpMethod.Post, "price_observations");
-            var obsPayload = new
+            using var obsResp = await SendWithTransientRetryAsync(() =>
             {
-                store_product_id = storeProductId,
-                price = rawItem.Price,
-                original_price = rawItem.OriginalPrice,
-                currency = rawItem.Currency,
-                observed_at = rawItem.ObservedAt,
-                source_url = rawItem.ProductUrl
-            };
-            obsReq.Content = new StringContent(JsonSerializer.Serialize(obsPayload, JsonOptions), Encoding.UTF8, "application/json");
-            using var obsResp = await _httpClient.SendAsync(obsReq, cancellationToken);
+                var obsReq = CreatePostgRestRequest(HttpMethod.Post, "price_observations");
+                var obsPayload = new
+                {
+                    store_product_id = storeProductId,
+                    price = rawItem.Price,
+                    original_price = rawItem.OriginalPrice,
+                    currency = rawItem.Currency,
+                    observed_at = rawItem.ObservedAt,
+                    source_url = rawItem.ProductUrl
+                };
+                obsReq.Content = new StringContent(JsonSerializer.Serialize(obsPayload, JsonOptions), Encoding.UTF8, "application/json");
+                return obsReq;
+            }, cancellationToken);
             if (!obsResp.IsSuccessStatusCode)
             {
                 var obsErr = await obsResp.Content.ReadAsStringAsync(cancellationToken);

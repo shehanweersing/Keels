@@ -75,6 +75,8 @@ public class GlomarkCollector : ISupermarketCollector
                 int added = 0;
                 foreach (var item in parsed.ValidatedItems)
                 {
+                    if (added >= 100)
+                        break;
                     if (seenIds.Add(item.SourceProductId))
                     {
                         collected.Add(item);

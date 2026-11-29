@@ -119,12 +119,12 @@ public class SparCollector : ISupermarketCollector
                 if (cancellationToken.IsCancellationRequested)
                     break;
 
-                for (int page = 1; page <= 2; page++)
+                for (int page = 1; page <= 1; page++)
                 {
                     if (cancellationToken.IsCancellationRequested)
                         break;
 
-                    var url = $"https://spar2u.lk/collections/{Uri.EscapeDataString(handle)}/products.json?limit=250&page={page}";
+                    var url = $"https://spar2u.lk/collections/{Uri.EscapeDataString(handle)}/products.json?limit=60&page={page}";
                     var json = await FetchWithRetryAsync(url, cancellationToken);
                     if (string.IsNullOrWhiteSpace(json))
                         break;
@@ -145,10 +145,10 @@ public class SparCollector : ISupermarketCollector
                     _logger.LogInformation("SPAR collection '{Handle}' page {Page}: raw={Raw}, newUnique={Added}.",
                         handle, page, parsed.RawCount, added);
 
-                    if (parsed.RawCount < 250 || added == 0)
+                    if (parsed.RawCount < 60 || added == 0)
                         break;
 
-                    await Task.Delay(900, cancellationToken);
+                    await Task.Delay(700, cancellationToken);
                 }
 
                 await Task.Delay(800, cancellationToken);
