@@ -53,15 +53,15 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => handleNav('home')}
             className="flex items-center gap-2.5 cursor-pointer group shrink-0"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 to-emerald-800 text-white flex items-center justify-center shadow-sm shadow-emerald-600/20 group-hover:scale-105 transition-transform">
+            <div className="w-9 h-9 rounded-xl bg-[#12372A] text-[#FACC15] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-slate-900">
-                  PriceWise <span className="text-emerald-600">LK</span>
+                  PriceWise <span className="text-[#163F30]">LK</span>
                 </span>
-                <span className="hidden sm:inline-block text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 tracking-wider">
+                <span className="hidden sm:inline-block text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-md bg-emerald-50 text-[#163F30] border border-emerald-200 tracking-wider">
                   Verified
                 </span>
               </div>
@@ -82,11 +82,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onClick={() => handleNav(item.id)}
                   className={`relative px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap ${
                     active
-                      ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80'
+                      ? 'bg-[#12372A] text-[#FACC15] shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-emerald-600' : 'text-slate-400'}`} />
+                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#FACC15]' : 'text-slate-400'}`} />
                   <span>{item.label}</span>
                   {typeof item.badge === 'number' && item.badge > 0 && (
                     <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-emerald-600 text-white text-[10px] font-bold tabular-nums">

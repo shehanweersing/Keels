@@ -27,39 +27,18 @@ public class SparCollector : ISupermarketCollector
     private static readonly (string Handle, string CategoryHint)[] PriorityCollections =
     {
         ("fruit-imported", "Fruits"),
-        ("fruit-local", "Fruits"),
         ("up-country", "Vegetables"),
-        ("low-country", "Vegetables"),
-        ("pola", "Vegetables"),
         ("chicken", "Meat"),
-        ("beef", "Meat"),
-        ("pork", "Meat"),
-        ("mutton", "Meat"),
         ("frozen-fish", "Seafood"),
-        ("seafood", "Seafood"),
         ("eggs", "Dairy & Eggs"),
         ("dairy", "Dairy & Eggs"),
-        ("milk-powder", "Dairy & Eggs"),
         ("bakery", "Bakery"),
-        ("bread", "Bakery"),
-        ("buns", "Bakery"),
-        ("cakes", "Bakery"),
         ("frozen-food", "Frozen Food"),
-        ("ice-cream", "Frozen Food"),
         ("biscuits", "Snacks & Confectionery"),
         ("confectionery-s-s", "Snacks & Confectionery"),
-        ("breakfast-snacks", "Snacks & Confectionery"),
         ("rice", "Grocery"),
-        ("dhal", "Grocery"),
-        ("spices", "Grocery"),
-        ("noodles-pasta", "Grocery"),
-        ("oils-fats", "Grocery"),
-        ("sugar-sweeteners", "Grocery"),
         ("beverages", "Beverages"),
         ("household", "Household"),
-        ("air-fresheners", "Household"),
-        ("baby-care", "Personal Care"),
-        ("body-wash-shower-gel", "Personal Care"),
         ("personal-care", "Personal Care")
     };
 
@@ -81,77 +60,45 @@ public class SparCollector : ISupermarketCollector
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int totalChecked = 0;
 
-        _logger.LogInformation("Starting SPAR Supermarket Shopify JSON collection...");
+        _logger.LogInformation("Starting SPAR Supermarket Shopify JSON catalog collection (/products.json)...");
 
         try
         {
-            // Step 1: Discover active collections from /collections.json
-            var discoveredMap = await FetchDiscoveredCollectionsAsync(cancellationToken);
-            var handlesToCrawl = new List<(string Handle, string CategoryHint)>();
-            var addedHandles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var (handle, hint) in PriorityCollections)
-            {
-                if (discoveredMap.Count == 0 || discoveredMap.ContainsKey(handle))
-                {
-                    if (addedHandles.Add(handle))
-                        handlesToCrawl.Add((handle, hint));
-                }
-            }
-
-            // Include any additional non-empty collections discovered that aren't already queued (up to 45 total)
-            foreach (var kv in discoveredMap.Values.OrderByDescending(c => c.ProductsCount))
-            {
-                if (handlesToCrawl.Count >= 45)
-                    break;
-                if (kv.ProductsCount > 0 && !string.IsNullOrWhiteSpace(kv.Handle) && addedHandles.Add(kv.Handle))
-                {
-                    handlesToCrawl.Add((kv.Handle, kv.Title ?? "Grocery"));
-                }
-            }
-
-            _logger.LogInformation("SPAR discovered {Total} collections; crawling {Selected} collections.",
-                discoveredMap.Count, handlesToCrawl.Count);
-
-            // Step 2: Crawl each collection with pagination & rate limiting
-            foreach (var (handle, categoryHint) in handlesToCrawl)
+            // Paginate /products.json (250 items per page, 3 pages = up to 750 products)
+            // This avoids Shopify's strict per-collection endpoint rate limits (HTTP 429).
+            for (int page = 1; page <= 3; page++)
             {
                 if (cancellationToken.IsCancellationRequested)
                     break;
 
-                for (int page = 1; page <= 1; page++)
+                if (page > 1)
                 {
-                    if (cancellationToken.IsCancellationRequested)
-                        break;
-
-                    var url = $"https://spar2u.lk/collections/{Uri.EscapeDataString(handle)}/products.json?limit=60&page={page}";
-                    var json = await FetchWithRetryAsync(url, cancellationToken);
-                    if (string.IsNullOrWhiteSpace(json))
-                        break;
-
-                    var parsed = ParseCollectionProducts(json, categoryHint, DateTime.UtcNow);
-                    totalChecked += parsed.RawCount;
-
-                    int added = 0;
-                    foreach (var item in parsed.ValidatedItems)
-                    {
-                        if (seenIds.Add(item.SourceProductId))
-                        {
-                            collected.Add(item);
-                            added++;
-                        }
-                    }
-
-                    _logger.LogInformation("SPAR collection '{Handle}' page {Page}: raw={Raw}, newUnique={Added}.",
-                        handle, page, parsed.RawCount, added);
-
-                    if (parsed.RawCount < 60 || added == 0)
-                        break;
-
-                    await Task.Delay(700, cancellationToken);
+                    await Task.Delay(2500, cancellationToken);
                 }
 
-                await Task.Delay(800, cancellationToken);
+                var url = $"https://spar2u.lk/products.json?limit=250&page={page}";
+                var json = await FetchWithRetryAsync(url, cancellationToken);
+                if (string.IsNullOrWhiteSpace(json))
+                    break;
+
+                var parsed = ParseCollectionProducts(json, string.Empty, DateTime.UtcNow);
+                totalChecked += parsed.RawCount;
+
+                int added = 0;
+                foreach (var item in parsed.ValidatedItems)
+                {
+                    if (seenIds.Add(item.SourceProductId))
+                    {
+                        collected.Add(item);
+                        added++;
+                    }
+                }
+
+                _logger.LogInformation("SPAR /products.json page {Page}: raw={Raw}, newUnique={Added}.",
+                    page, parsed.RawCount, added);
+
+                if (parsed.RawCount < 250 || added == 0)
+                    break;
             }
 
             _logger.LogInformation("SPAR collection finished. Validated {Count} unique products out of {Checked} checked.",
@@ -248,7 +195,9 @@ public class SparCollector : ISupermarketCollector
                 brand = dto.Vendor.Trim();
             }
 
-            var rawCategory = !string.IsNullOrWhiteSpace(categoryHint) ? categoryHint : dto.ProductType;
+            var rawCategory = !string.IsNullOrWhiteSpace(categoryHint)
+                ? categoryHint
+                : (!string.IsNullOrWhiteSpace(dto.ProductType) ? dto.ProductType : dto.Tags?.FirstOrDefault(t => !string.Equals(t, "image", StringComparison.OrdinalIgnoreCase)));
             var normalizedCategory = CategoryNormalizer.NormalizeCategory(rawCategory, cleanName);
 
             var rawItem = new RawProductItem
@@ -323,7 +272,12 @@ public class SparCollector : ISupermarketCollector
 
                 if (((int)resp.StatusCode == 429 || (int)resp.StatusCode >= 500) && attempt < 2)
                 {
-                    await Task.Delay(1000 * (attempt + 1), cancellationToken);
+                    var delayMs = (int)resp.StatusCode == 429 ? 5000 * (attempt + 1) : 1500 * (attempt + 1);
+                    if (resp.Headers.RetryAfter?.Delta is TimeSpan delta && delta.TotalMilliseconds > 0)
+                    {
+                        delayMs = Math.Min((int)delta.TotalMilliseconds + 500, 15000);
+                    }
+                    await Task.Delay(delayMs, cancellationToken);
                     continue;
                 }
 
@@ -385,6 +339,9 @@ public class SparCollector : ISupermarketCollector
 
         [JsonPropertyName("product_type")]
         public string? ProductType { get; set; }
+
+        [JsonPropertyName("tags")]
+        public List<string>? Tags { get; set; }
 
         [JsonPropertyName("variants")]
         public List<ShopifyVariantDto>? Variants { get; set; }
