@@ -108,11 +108,27 @@ public class ValidationTests
     [InlineData("Dairy", "Ambewela Fresh Milk 1L", null, null, "Dairy & Eggs")]
     [InlineData("Bakery", "Crusty Bread 450g", null, null, "Bakery")]
     [InlineData("Frozen Food", "Elephant House Vanilla Ice Cream 1L", null, null, "Frozen Food")]
+    [InlineData("Snacks & Confectionery", "Mr.Pop Onion Starz 30g", null, null, "Snacks & Confectionery")]
+    [InlineData("Snacks & Confectionery", "Mr.Pop Onion Ringz 30g", null, null, "Snacks & Confectionery")]
+    [InlineData("Snacks & Confectionery", "Munchee Onion Biscuits 170g", null, null, "Snacks & Confectionery")]
+    [InlineData("Snacks & Confectionery", "Maliban Less Sugar Lemon Puff 100g", null, null, "Snacks & Confectionery")]
     [InlineData("Food Cupboard", "Araliya Basmati Rice 1kg", null, null, "Grocery")]
     [InlineData("Tea & Coffee", "Dilmah Ceylon Tea 200g", null, null, "Beverages")]
     [InlineData("Household", "Harpic Toilet Cleaner 500ml", null, null, "Household")]
     [InlineData("Health & Beauty", "Signal Toothpaste 120g", null, null, "Personal Care")]
     [InlineData("General Grocery", "Happy Hen Brown Eggs 10s", null, null, "Dairy & Eggs")]
+    [InlineData("General Grocery", "Mr.Pop Onion Starz 30g", null, null, "Snacks & Confectionery")]
+    [InlineData("General Grocery", "Munchee Ginger Biscuit 80g", null, null, "Snacks & Confectionery")]
+    [InlineData("General Grocery", "Turkey Basmati Rice 2kg", null, null, "Grocery")]
+    [InlineData("General Grocery", "MD Tomato Puree 600g", null, null, "Grocery")]
+    [InlineData("General Grocery", "Cirio Orange Marmalade 280g", null, null, "Grocery")]
+    [InlineData("General Grocery", "Star Brand Apple Colouring 28ml", null, null, "Grocery")]
+    [InlineData("General Grocery", "Spring onion 150g", null, null, "Vegetables")]
+    [InlineData("General Grocery", "Curry Leaves, Rampa and Sera Bundle 100g", null, null, "Vegetables")]
+    [InlineData("General Grocery", "Sweet Potatoes 500g", null, null, "Vegetables")]
+    [InlineData("Personal Care", "Sensodyne Fresh Mint Toothpaste 75g", null, null, "Personal Care")]
+    [InlineData("Personal Care", "Kumarika Hair Oil 100ml", null, null, "Personal Care")]
+    [InlineData("Beverages", "Pepsi Zero Sugar Can 300ml", null, null, "Beverages")]
     [InlineData("Household", "4Rever Body Milk Aloe Lavender 200ml", "H", "H2A", "Personal Care")]
     [InlineData("Grocery", "Keells Brown Eggs 10s", "G", "GC3", "Dairy & Eggs")]
     [InlineData(null, "Keells Fresh Broccoli", "V", "V01", "Vegetables")]
@@ -125,5 +141,22 @@ public class ValidationTests
     {
         var actual = CategoryNormalizer.NormalizeCategory(rawCategory, productName, deptCode, subDeptCode);
         Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void Classify_AmbiguousProductWithoutCategory_FlagsForReview()
+    {
+        var result = CategoryNormalizer.Classify(null, "Special Imported Mystery Blend 250g");
+        Assert.Equal("Grocery", result.Category);
+        Assert.True(result.IsAmbiguous);
+        Assert.NotNull(result.Reason);
+    }
+
+    [Fact]
+    public void ParseQuantityAndUnit_ExtractsWeightFromBundleName()
+    {
+        var (qty, unit) = DataValidator.ParseQuantityAndUnit("Curry Leaves, Rampa and Sera Bundle 100g", 1, "pcs");
+        Assert.Equal(100m, qty);
+        Assert.Equal("g", unit);
     }
 }

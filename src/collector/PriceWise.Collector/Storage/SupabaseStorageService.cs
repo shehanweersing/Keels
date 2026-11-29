@@ -337,26 +337,45 @@ public class SupabaseStorageService : IStorageService
                 // Reuse existing canonical product identity — idempotent across repeated runs
                 canonical = existingCanonical;
 
-                // Update canonical category if re-categorization improved/normalized it
-                if (!string.IsNullOrWhiteSpace(rawItem.Category) &&
-                    !string.Equals(existingCanonical.Category, rawItem.Category, StringComparison.Ordinal))
+                // Update canonical category and/or missing weight/volume if re-classification improved it
+                bool needsCatUpdate = !string.IsNullOrWhiteSpace(rawItem.Category) &&
+                    !string.Equals(existingCanonical.Category, rawItem.Category, StringComparison.Ordinal);
+                bool needsQtyUpdate = existingCanonical.Quantity <= 1 &&
+                    string.Equals(existingCanonical.Unit, "pcs", StringComparison.OrdinalIgnoreCase) &&
+                    rawItem.Quantity > 0 &&
+                    !string.Equals(rawItem.Unit, "pcs", StringComparison.OrdinalIgnoreCase);
+
+                if (needsCatUpdate || needsQtyUpdate)
                 {
                     try
                     {
                         using var catReq = CreatePostgRestRequest(HttpMethod.Patch, $"products?id=eq.{existingCanonical.Id}");
+                        var patchObj = new Dictionary<string, object>();
+                        if (needsCatUpdate) patchObj["category"] = rawItem.Category;
+                        if (needsQtyUpdate)
+                        {
+                            patchObj["quantity"] = rawItem.Quantity;
+                            patchObj["unit"] = rawItem.Unit;
+                        }
+
                         catReq.Content = new StringContent(
-                            JsonSerializer.Serialize(new { category = rawItem.Category }, JsonOptions),
+                            JsonSerializer.Serialize(patchObj, JsonOptions),
                             Encoding.UTF8,
                             "application/json");
                         using var catResp = await _httpClient.SendAsync(catReq, cancellationToken);
                         if (catResp.IsSuccessStatusCode)
                         {
-                            existingCanonical.Category = rawItem.Category;
+                            if (needsCatUpdate) existingCanonical.Category = rawItem.Category;
+                            if (needsQtyUpdate)
+                            {
+                                existingCanonical.Quantity = rawItem.Quantity;
+                                existingCanonical.Unit = rawItem.Unit;
+                            }
                         }
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogWarning(ex, "Could not update category for product {ProductId}: {Message}", existingCanonical.Id, ex.Message);
+                        _logger.LogWarning(ex, "Could not update metadata for product {ProductId}: {Message}", existingCanonical.Id, ex.Message);
                     }
                 }
             }

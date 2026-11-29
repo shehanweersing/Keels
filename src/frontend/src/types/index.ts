@@ -67,6 +67,7 @@ export const STANDARD_CATEGORIES = [
   'Dairy & Eggs',
   'Bakery',
   'Frozen Food',
+  'Snacks & Confectionery',
   'Grocery',
   'Beverages',
   'Household',

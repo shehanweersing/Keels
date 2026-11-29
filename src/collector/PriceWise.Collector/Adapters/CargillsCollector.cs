@@ -139,9 +139,22 @@ public class CargillsCollector : ISupermarketCollector
                         var (_, parsedUnit) = DataValidator.ParseQuantityAndUnit($"1 {dto.Uom.Trim()}");
                         unit = parsedUnit;
                     }
-                    else if (quantity == 0)
+
+                    // If API returned a generic count (e.g. "1 Bundle" / "1 Pkt" / "1 pcs") or 0,
+                    // prefer an explicit weight/volume in ItemName (e.g. "Curry Leaves, Rampa and Sera Bundle 100g").
+                    if (quantity == 0 || (unit == "pcs" && quantity <= 1))
                     {
-                        (quantity, unit) = DataValidator.ParseQuantityAndUnit(cleanName, 0, "pcs");
+                        var (nameQty, nameUnit) = DataValidator.ParseQuantityAndUnit(cleanName, quantity, unit);
+                        if (nameQty > 0 && nameUnit != "pcs")
+                        {
+                            quantity = nameQty;
+                            unit = nameUnit;
+                        }
+                        else if (quantity == 0)
+                        {
+                            quantity = nameQty;
+                            unit = nameUnit;
+                        }
                     }
 
                     var productUrl = !string.IsNullOrWhiteSpace(dto.EnId)

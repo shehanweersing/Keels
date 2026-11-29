@@ -50,8 +50,9 @@ public class ArpicoCollector : ISupermarketCollector
         ("71_180", "Grocery"),
         ("71_132", "Grocery"),
         ("71_179", "Grocery"),
-        ("71_137", "Grocery"),
-        ("71_103", "Grocery"),
+        ("71_137", "Snacks & Confectionery"),
+        ("71_103", "Snacks & Confectionery"),
+        ("71_102", "Snacks & Confectionery"),
         ("78_163", "Frozen Food")
     };
 

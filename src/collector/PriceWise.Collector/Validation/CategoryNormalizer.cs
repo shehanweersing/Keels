@@ -15,15 +15,20 @@ public static class CategoryNormalizer
         "Dairy & Eggs",
         "Bakery",
         "Frozen Food",
+        "Snacks & Confectionery",
         "Grocery",
         "Beverages",
         "Household",
         "Personal Care"
     };
 
+    public record CategoryClassification(string Category, bool IsAmbiguous, string? Reason);
+
+    // Explicit, trusted retailer category / sub-department names.
+    // When a retailer explicitly assigns one of these, NEVER override it with naive ingredient keywords.
     private static readonly Dictionary<string, string> ExactCategoryMap = new(StringComparer.OrdinalIgnoreCase)
     {
-        // Standard names
+        // Standard 12 names
         ["Fruits"] = "Fruits",
         ["Vegetables"] = "Vegetables",
         ["Meat"] = "Meat",
@@ -31,6 +36,8 @@ public static class CategoryNormalizer
         ["Dairy & Eggs"] = "Dairy & Eggs",
         ["Bakery"] = "Bakery",
         ["Frozen Food"] = "Frozen Food",
+        ["Frozen Foods"] = "Frozen Food",
+        ["Snacks & Confectionery"] = "Snacks & Confectionery",
         ["Grocery"] = "Grocery",
         ["Beverages"] = "Beverages",
         ["Household"] = "Household",
@@ -46,7 +53,6 @@ public static class CategoryNormalizer
         ["Cooking Essentials"] = "Grocery",
         ["Rice"] = "Grocery",
         ["Seeds & Spices"] = "Grocery",
-        ["Snacks & Confectionery"] = "Grocery",
         ["Desserts & Ingredients"] = "Grocery",
         ["Pet Products"] = "Household",
         ["Auto Care"] = "Household",
@@ -109,6 +115,9 @@ public static class CategoryNormalizer
         ["BABY CARE"] = "Personal Care",
         ["BABY NEEDS"] = "Personal Care",
         ["PHARMACY"] = "Personal Care",
+        ["BISCUITS"] = "Snacks & Confectionery",
+        ["SNACKS"] = "Snacks & Confectionery",
+        ["CONFECTIONERY"] = "Snacks & Confectionery",
         ["General Grocery"] = "Grocery",
         ["RICE AND GRAM"] = "Grocery",
         ["RICE & GRAM"] = "Grocery",
@@ -117,9 +126,6 @@ public static class CategoryNormalizer
         ["SUGAR"] = "Grocery",
         ["FLOUR"] = "Grocery",
         ["PASTA"] = "Grocery",
-        ["BISCUITS"] = "Grocery",
-        ["SNACKS"] = "Grocery",
-        ["CONFECTIONERY"] = "Grocery",
         ["CONDIMENTS"] = "Grocery",
         ["SOUPS"] = "Grocery",
         ["SOYA MEAT"] = "Grocery",
@@ -170,7 +176,24 @@ public static class CategoryNormalizer
         ["H"] = "Household"
     };
 
+    // Generic buckets where product-type classification can refine the category safely
+    private static readonly HashSet<string> GenericBuckets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Grocery",
+        "General Grocery",
+        "Food Cupboard"
+    };
+
     public static string NormalizeCategory(
+        string? rawCategory,
+        string? productName = null,
+        string? departmentCode = null,
+        string? subDepartmentCode = null)
+    {
+        return Classify(rawCategory, productName, departmentCode, subDepartmentCode).Category;
+    }
+
+    public static CategoryClassification Classify(
         string? rawCategory,
         string? productName = null,
         string? departmentCode = null,
@@ -178,124 +201,181 @@ public static class CategoryNormalizer
     {
         var trimmedRaw = rawCategory?.Trim();
 
-        // 1. Specific Keells sub-department overrides before generic department codes
+        // 1. Specific Keells sub-department overrides
         if (!string.IsNullOrWhiteSpace(subDepartmentCode))
         {
             var sub = subDepartmentCode.Trim().ToUpperInvariant();
-            if (sub == "GC3") return "Dairy & Eggs"; // Eggs
-            if (sub is "KW2" or "GW2") return "Bakery";
-            if (sub == "B0G") return "Dairy & Eggs"; // Powdered & Liquid Milk
-            if (sub.StartsWith("H2") || sub.StartsWith("HP")) return "Personal Care";
+            if (sub == "GC3") return new("Dairy & Eggs", false, null);
+            if (sub is "KW2" or "GW2") return new("Bakery", false, null);
+            if (sub == "B0G") return new("Dairy & Eggs", false, null);
+            if (sub == "GBS" || sub == "GSN") return new("Snacks & Confectionery", false, null);
+            if (sub.StartsWith("H2") || sub.StartsWith("HP")) return new("Personal Care", false, null);
         }
 
-        // 2. Exact match on raw retailer category / sub-department name
+        // 2. Product-type overrides for known cross-category misplacements in retailer feeds
+        //    (e.g., Herbal Teas or Infant Milk Formula inside Cargills "Health & Beauty", or Pet Food inside Keells "H")
+        if (!string.IsNullOrWhiteSpace(productName))
+        {
+            var overrideCat = CheckUnambiguousProductTypeOverride(productName, trimmedRaw, departmentCode);
+            if (overrideCat != null)
+            {
+                return new(overrideCat, false, null);
+            }
+        }
+
+        // 3. Explicit retailer category match (trusted — never overridden by raw ingredient words)
         if (!string.IsNullOrWhiteSpace(trimmedRaw) && ExactCategoryMap.TryGetValue(trimmedRaw, out var mapped))
         {
-            // If mapped to a generic bucket ("Grocery" or "Household"), check if productName gives a sharper, unambiguous category
-            if ((mapped == "Grocery" || mapped == "Household") && !string.IsNullOrWhiteSpace(productName))
+            // Only refine when the retailer category itself is a generic bucket (e.g., "General Grocery" or Keells Dept "H")
+            if (GenericBuckets.Contains(trimmedRaw) && !string.IsNullOrWhiteSpace(productName))
             {
-                var inferred = InferFromProductName(productName);
+                var inferred = InferProductTypeFromName(productName);
                 if (inferred != null)
                 {
-                    // Only override Household -> Personal Care (since Keells puts Personal Care under Dept H)
-                    // or Grocery -> specific category when clearly identifiable
-                    if (mapped == "Household" && inferred == "Personal Care")
-                        return inferred;
-                    if (mapped == "Grocery")
-                        return inferred;
+                    return new(inferred, false, null);
                 }
             }
-            return mapped;
+
+            if (mapped == "Household" && !string.IsNullOrWhiteSpace(productName))
+            {
+                var inferred = InferProductTypeFromName(productName);
+                if (inferred == "Personal Care" || inferred == "Beverages")
+                {
+                    return new(inferred, false, null);
+                }
+            }
+
+            return new(mapped, false, null);
         }
 
-        // 3. Keells departmentCode fallback
+        // 4. Keells departmentCode fallback
         if (!string.IsNullOrWhiteSpace(departmentCode) && KeellsDeptCodeMap.TryGetValue(departmentCode.Trim(), out var deptMapped))
         {
             if ((deptMapped == "Grocery" || deptMapped == "Household") && !string.IsNullOrWhiteSpace(productName))
             {
-                var inferred = InferFromProductName(productName);
+                var inferred = InferProductTypeFromName(productName);
                 if (inferred != null)
                 {
-                    if (deptMapped == "Household" && inferred == "Personal Care")
-                        return inferred;
-                    if (deptMapped == "Grocery")
-                        return inferred;
+                    if (deptMapped == "Household" && inferred != "Personal Care")
+                        return new(deptMapped, false, null);
+                    return new(inferred, false, null);
                 }
             }
-            return deptMapped;
+            return new(deptMapped, false, null);
         }
 
-        // 4. Substring heuristic on rawCategory
-        if (!string.IsNullOrWhiteSpace(trimmedRaw))
-        {
-            var lower = trimmedRaw.ToLowerInvariant();
-            if (lower.Contains("fruit")) return "Fruits";
-            if (lower.Contains("veg")) return "Vegetables";
-            if (lower.Contains("meat") || lower.Contains("chicken") || lower.Contains("poultry") || lower.Contains("beef") || lower.Contains("pork") || lower.Contains("mutton")) return "Meat";
-            if (lower.Contains("seafood") || lower.Contains("sea food") || lower.Contains("fish") || lower.Contains("prawn")) return "Seafood";
-            if (lower.Contains("dairy") || lower.Contains("egg") || lower.Contains("milk") || lower.Contains("cheese") || lower.Contains("yoghurt") || lower.Contains("yogurt") || lower.Contains("butter") || lower.Contains("curd")) return "Dairy & Eggs";
-            if (lower.Contains("bak") || lower.Contains("bread") || lower.Contains("cake") || lower.Contains("pastry")) return "Bakery";
-            if (lower.Contains("frozen") || lower.Contains("ice cream")) return "Frozen Food";
-            if (lower.Contains("bever") || lower.Contains("drink") || lower.Contains("juice") || lower.Contains("tea") || lower.Contains("coffee") || lower.Contains("water") || lower.Contains("soda")) return "Beverages";
-            if (lower.Contains("personal") || lower.Contains("beauty") || lower.Contains("skin") || lower.Contains("hair") || lower.Contains("oral") || lower.Contains("shampoo") || lower.Contains("soap") || lower.Contains("hygiene") || lower.Contains("baby care") || lower.Contains("pharmacy")) return "Personal Care";
-            if (lower.Contains("house") || lower.Contains("clean") || lower.Contains("laundry") || lower.Contains("detergent") || lower.Contains("paper") || lower.Contains("pet")) return "Household";
-        }
-
-        // 5. Product name inference fallback
+        // 5. No specific retailer category — classify by product type, flagging ambiguity if unclear
         if (!string.IsNullOrWhiteSpace(productName))
         {
-            var inferred = InferFromProductName(productName);
-            if (inferred != null) return inferred;
+            var inferred = InferProductTypeFromName(productName);
+            if (inferred != null)
+            {
+                return new(inferred, false, null);
+            }
+            return new("Grocery", true, "No explicit retailer category and product type could not be unambiguously inferred.");
         }
 
-        return "Grocery";
+        return new("Grocery", true, "Missing both retailer category and product name.");
     }
 
-    public static string? InferFromProductName(string productName)
+    private static string? CheckUnambiguousProductTypeOverride(string productName, string? rawCategory, string? departmentCode)
+    {
+        var n = productName.ToLowerInvariant();
+
+        // Pet food must always be Household, even if listed under Personal Care / Baby / Pharmacy
+        if (Regex.IsMatch(n, @"\b(cat food|dog food|puppy.*food|kitten.*food|whiskas|pedigree|drools|let`s bite|lets bite)\b"))
+            return "Household";
+
+        // Herbal / slimming teas listed under Health & Beauty are Beverages
+        if (Regex.IsMatch(n, @"\b(tea|tea bags|green tea|ranawara|koththamalli|kothala himbutu)\b") &&
+            !Regex.IsMatch(n, @"\b(tea tree|soap|shampoo|cream|lotion|wash|biscuit|cake)\b"))
+            return "Beverages";
+
+        // Baby/toddler/adult milk powders & cereal listed under Health & Beauty or Personal Care
+        if (string.Equals(rawCategory, "Personal Care", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(rawCategory, "Health & Beauty", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(rawCategory, "Baby Products", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Regex.IsMatch(n, @"\b(milk powder|infant formula|cerelac|ensure|pediapro)\b"))
+                return "Dairy & Eggs";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Classifies by finished product type FIRST, and only classifies raw produce as Fruits/Vegetables
+    /// when no processed/packaged food indicators are present.
+    /// </summary>
+    public static string? InferProductTypeFromName(string productName)
     {
         if (string.IsNullOrWhiteSpace(productName))
             return null;
 
         var n = productName.ToLowerInvariant();
 
-        if (Regex.IsMatch(n, @"\b(ice cream|frozen|nuggets|french fries|paratha|roti|sausage|meatballs|bacon|ham|salami)\b"))
-            return n.Contains("ice cream") || n.Contains("frozen") || n.Contains("nuggets") || n.Contains("french fries") || n.Contains("paratha")
-                ? "Frozen Food"
-                : "Meat";
+        // 1. Household & Personal Care MUST be checked BEFORE Snacks/Grocery
+        //    so "Sensodyne Fresh Mint Toothpaste" -> Personal Care (not mint candy),
+        //    and "Kumarika Hair Oil" / "Siddhalepa Peenas Oil" -> Personal Care (not cooking oil).
+        if (Regex.IsMatch(n, @"\b(detergent|washing powder|dishwash|dish wash|floor cleaner|toilet cleaner|bleach|harpic|surf excel|sunlight|vim|fabric softener|tissue|toilet roll|serviette|mosquito|air freshener|air freshner|garbage bag|cat food|dog food|whiskas|pedigree|led bulb|lighter|punch machine)\b"))
+            return "Household";
 
-        if (Regex.IsMatch(n, @"\b(shampoo|conditioner|toothpaste|toothbrush|mouthwash|body wash|face wash|face cream|body lotion|body milk|deodorant|perfume|cologne|sanitary|razor|shaving|talc|lipstick|soap|sunscreen|moisturiz)\b")
+        if (Regex.IsMatch(n, @"\b(shampoo|conditioner|toothpaste|toothbrush|mouthwash|body wash|face wash|face cream|body lotion|body milk|hair oil|baby wash|deodorant|perfume|cologne|sanitary|razor|shaving|talc|lipstick|soap|sunscreen|moisturiz|balm|inhaler|cough syrup|cough lozenge|cough lozenges|peenas oil)\b")
             && !Regex.IsMatch(n, @"\b(dish|laundry|washing powder|floor|toilet)\b"))
             return "Personal Care";
 
-        if (Regex.IsMatch(n, @"\b(detergent|washing powder|dishwash|dish wash|floor cleaner|toilet cleaner|bleach|harpic|surf excel|sunlight|vim|fabric softener|tissue|toilet roll|serviette|mosquito|air freshener|garbage bag)\b"))
-            return "Household";
-
-        if (Regex.IsMatch(n, @"\b(fresh milk|uht milk|milk powder|condensed milk|yoghurt|yogurt|curd|cheese|butter|margarine|eggs|brown eggs|white eggs|cream|ghee)\b")
-            && !Regex.IsMatch(n, @"\b(biscuit|cracker|chocolate|tea|soap|body milk)\b"))
+        // 2. Flavoured Milk & Beverages (checked before Snacks/Grocery so "Chocolate Flavoured Milk"
+        //    stays Dairy & Eggs/Beverages and "Sugar Free Energy Drink" stays Beverages)
+        if (Regex.IsMatch(n, @"\b(flavoured milk|flavored milk|milk tetra)\b") && !Regex.IsMatch(n, @"\b(biscuit|cake|ice cream|pudding)\b"))
             return "Dairy & Eggs";
 
+        // 3. Snacks & Confectionery MUST be checked BEFORE Fruits/Vegetables
+        //    so "Onion Starz", "Onion Ringz", "Onion Biscuits", "Ginger Biscuit",
+        //    "Potato Cracker", "Lemon Puff", "Strawberry Wafer" stay Snacks & Confectionery.
+        if (Regex.IsMatch(n, @"\b(biscuit|biscuits|cookie|cookies|cracker|crackers|wafer|wafers|chips|crisps|snack|snacks|starz|ringz|murukku|mixture|popcorn|puff|chocolate|toffee|candy|candies|lollipop|chewing gum|gum|marshmallow|jujubes|mint|mints|sweets|bite|bytes|tipi tip)\b")
+            && !Regex.IsMatch(n, @"\b(cat food|dog food|rice & curry|soap|cream|maldive fish|toothpaste|gel)\b"))
+            return "Snacks & Confectionery";
+
+        // 4. Frozen Food
+        if (Regex.IsMatch(n, @"\b(ice cream|frozen|nuggets|french fries|paratha|ice cubes)\b"))
+            return "Frozen Food";
+
+        // 5. Pantry / Condiments / Cooking Ingredients (checked BEFORE raw Fruits/Vegetables/Meat)
+        //    Note: exclude "sugar free" / "less sugar" / "zero sugar" from matching "sugar".
+        var nForGrocery = Regex.Replace(n, @"\b(sugar free|less sugar|zero sugar|no added sugar)\b", " ");
+        if (Regex.IsMatch(nForGrocery, @"\b(basmati|samba|nadu|kekulu|red rice|white rice|dhal|lentil|flour|oil|sugar|salt|vinegar|sauce|ketchup|chutney|pickle|sambol|jam|marmalade|puree|paste|curry mix|curry powder|masala|spice|noodles|pasta|spaghetti|macaroni|gnocchi|vermicelli|soup|stock cube|colouring|coloring|essence|yeast|honey|spread|cereal|oats|corn flakes|soya meat|margarine)\b"))
+            return "Grocery";
+
+        // 6. Beverages (checked before Dairy/Fruits so "Daily Milk Banana", "Orange Juice", "Ginger Tea" are handled properly)
+        if (Regex.IsMatch(n, @"\b(tea|coffee|nescafe|dilmah|watawala|lipton|zesta|juice|nectar|cordial|cola|pepsi|sprite|fanta|necto|egb|ginger beer|soda|mineral water|drinking water|milo|nestomalt|horlicks|viva|energy drink|flavoured milk|flavored milk)\b")
+            && !Regex.IsMatch(n, @"\b(ice cream|soap|shampoo)\b"))
+            return "Beverages";
+
+        // 7. Dairy & Eggs
+        if (Regex.IsMatch(n, @"\b(fresh milk|uht milk|milk powder|condensed milk|yoghurt|yogurt|curd|cheese|butter|eggs|brown eggs|white eggs|quail eggs|whipping cream|dairy cream)\b")
+            && !Regex.IsMatch(n, @"\b(body milk|coconut milk|soya milk)\b"))
+            return "Dairy & Eggs";
+
+        // 8. Bakery
         if (Regex.IsMatch(n, @"\b(bread|bun|buns|cake|pastry|croissant|muffin|donut|doughnut|rusk|sandwich)\b")
-            && !Regex.IsMatch(n, @"\b(ice cream|biscuit|flour|crumbs)\b"))
+            && !Regex.IsMatch(n, @"\b(bread crumbs|breadcrumbs|cake mix)\b"))
             return "Bakery";
 
-        if (Regex.IsMatch(n, @"\b(prawns|shrimp|tuna|salmon|mackerel|seer|thalapath|kelawalla|sprats|cuttlefish|crab|squid|dry fish|dryfish|maldive fish)\b"))
+        // 9. Seafood
+        if (Regex.IsMatch(n, @"\b(prawns|shrimp|tuna|salmon|mackerel|seer|thalapath|kelawalla|sprats|cuttlefish|crab|squid|dry fish|dryfish|maldive fish|canned fish)\b"))
             return "Seafood";
 
-        if (Regex.IsMatch(n, @"\b(chicken|beef|pork|mutton|lamb|turkey|duck)\b")
-            && !Regex.IsMatch(n, @"\b(noodles|soup|cube|flavour|flavor|soya|biscuit|cat food|dog food)\b"))
+        // 10. Meat
+        if (Regex.IsMatch(n, @"\b(chicken|beef|pork|mutton|lamb|duck|sausage|sausages|bockwurst|meatballs|meat balls|bacon|ham|salami)\b")
+            && !Regex.IsMatch(n, @"\b(flavour|flavor|soya|cat food|dog food)\b"))
             return "Meat";
 
-        if (Regex.IsMatch(n, @"\b(apple|banana|orange|mandarin|mango|papaya|pineapple|watermelon|grapes|pear|kiwi|strawberry|avocado|guava|woodapple|pomegranate|lemon|lime)\b")
-            && !Regex.IsMatch(n, @"\b(juice|jam|cordial|nectar|flavour|flavor|tea|yoghurt|soap|shampoo|jelly|vinegar)\b"))
+        // 11. Raw Fruits & Vegetables (ONLY when none of the processed-food rules matched)
+        if (Regex.IsMatch(n, @"\b(apple|banana|plantain|orange|mandarin|mango|papaya|pineapple|watermelon|grapes|pear|kiwi|strawberry|avocado|guava|wood apple|woodapple|pomegranate|lemon|lime|passion fruit|rambutan|mangosteen)\b"))
             return "Fruits";
 
-        if (Regex.IsMatch(n, @"\b(tomato|potato|onion|carrot|cabbage|leeks|beans|brinjal|okra|pumpkin|beetroot|cucumber|capsicum|garlic|ginger|spinach|gotukola|mukunuwenna|bitter gourd|snake gourd|drumstick)\b")
-            && !Regex.IsMatch(n, @"\b(sauce|ketchup|chips|crisp|soup|powder|paste|pickle)\b"))
+        if (Regex.IsMatch(n, @"\b(tomato|potato|potatoes|sweet potato|sweet potatoes|onion|big onion|red onion|spring onion|carrot|cabbage|leeks|beans|green beans|butter beans|brinjal|thalana batu|okra|pumpkin|beetroot|broccoli|lettuce|cucumber|capsicum|garlic|ginger|curry leaves|spinach|gotukola|mukunuwenna|bitter gourd|snake gourd|drumstick|kohila|lotus root|batana)\b"))
             return "Vegetables";
-
-        if (Regex.IsMatch(n, @"\b(tea|coffee|nescafe|dilmah|watawala|lipton|zesta|juice|nectar|cordial|cola|pepsi|sprite|fanta|necto|egb|ginger beer|soda|mineral water|drinking water|milo|nestomalt|horlicks|viva|energy drink)\b")
-            && !Regex.IsMatch(n, @"\b(biscuit|cake|ice cream|soap)\b"))
-            return "Beverages";
 
         return null;
     }
