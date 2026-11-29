@@ -7,6 +7,7 @@ import {
   formatPrice,
   formatObservedDate,
   getBestPriceDrop,
+  getPrimaryImage,
 } from '../lib/formatters';
 import {
   Search,
@@ -20,18 +21,7 @@ import {
   ClipboardList,
   CheckCircle2,
   Clock,
-  Apple,
-  Carrot,
-  Drumstick,
-  Fish,
-  Milk,
-  Croissant,
-  Snowflake,
-  Cookie,
-  ShoppingBasket,
-  Coffee,
-  Home as HomeIcon,
-  HeartPulse,
+  ShoppingBag,
 } from 'lucide-react';
 
 interface HomePageProps {
@@ -47,19 +37,17 @@ interface HomePageProps {
   isInList: (productId: string) => boolean;
 }
 
-const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  'Fruits': Apple,
-  'Vegetables': Carrot,
-  'Meat': Drumstick,
-  'Seafood': Fish,
-  'Dairy & Eggs': Milk,
-  'Bakery': Croissant,
-  'Frozen Food': Snowflake,
-  'Snacks & Confectionery': Cookie,
-  'Grocery': ShoppingBasket,
-  'Beverages': Coffee,
-  'Household': HomeIcon,
-  'Personal Care': HeartPulse,
+const CATEGORY_IMAGES: Record<string, string> = {
+  'Fruits': '/images/categories/fruits.jpg',
+  'Vegetables': '/images/categories/vegetables.jpg',
+  'Meat': '/images/categories/meat.jpg',
+  'Seafood': '/images/categories/seafood.jpg',
+  'Dairy & Eggs': '/images/categories/dairy-eggs.jpg',
+  'Bakery': '/images/categories/bakery.jpg',
+  'Frozen Food': '/images/categories/frozen-food.jpg',
+  'Snacks & Confectionery': '/images/categories/snacks.jpg',
+  'Grocery': '/images/categories/grocery.jpg',
+  'Beverages': '/images/categories/beverages.jpg',
 };
 
 const SkeletonCard: React.FC = () => (
@@ -119,10 +107,15 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const categoryCounts = useMemo(
     () =>
-      STANDARD_CATEGORIES.map(cat => ({
-        name: cat,
-        count: products.filter(p => p.Category === cat).length,
-      })),
+      STANDARD_CATEGORIES.map(cat => {
+        const catProducts = products.filter(p => p.Category === cat);
+        const realImg = catProducts.map(p => getPrimaryImage(p)).find(Boolean) ?? null;
+        return {
+          name: cat,
+          count: catProducts.length,
+          imageUrl: CATEGORY_IMAGES[cat] ?? realImg,
+        };
+      }),
     [products]
   );
 
@@ -264,28 +257,37 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-          {categoryCounts.map(cat => {
-            const Icon = CATEGORY_ICONS[cat.name] || ShoppingBasket;
-            return (
-              <button
-                key={cat.name}
-                onClick={() => onNavigate('search', { category: cat.name, query: '' })}
-                className="text-left p-4 rounded-2xl bg-white border border-slate-200/90 hover:border-[#163F30] hover:shadow-md transition group flex flex-col justify-between gap-3"
-              >
-                <div className="w-10 h-10 rounded-xl bg-[#FAF9F6] border border-slate-200/80 text-[#163F30] group-hover:bg-[#163F30] group-hover:text-[#FACC15] transition flex items-center justify-center">
-                  <Icon className="w-5 h-5" />
+          {categoryCounts.map(cat => (
+            <button
+              key={cat.name}
+              onClick={() => onNavigate('search', { category: cat.name, query: '' })}
+              className="text-left rounded-2xl bg-white border border-slate-200/90 hover:border-[#163F30] hover:shadow-md transition group overflow-hidden flex flex-col"
+            >
+              <div className="w-full aspect-[4/3] bg-[#FAF9F6] overflow-hidden border-b border-slate-100 flex items-center justify-center">
+                {cat.imageUrl ? (
+                  <img
+                    src={cat.imageUrl}
+                    alt={cat.name}
+                    width={320}
+                    height={240}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                ) : (
+                  <ShoppingBag className="w-7 h-7 text-slate-300" />
+                )}
+              </div>
+              <div className="p-3.5">
+                <div className="font-display font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#163F30] transition line-clamp-1">
+                  {cat.name}
                 </div>
-                <div>
-                  <div className="font-display font-bold text-xs sm:text-sm text-slate-900 line-clamp-1">
-                    {cat.name}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                    {isLoading ? '—' : `${cat.count} ${cat.count === 1 ? 'item' : 'items'}`}
-                  </div>
+                <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                  {isLoading ? '—' : `${cat.count} ${cat.count === 1 ? 'item' : 'items'}`}
                 </div>
-              </button>
-            );
-          })}
+              </div>
+            </button>
+          ))}
         </div>
       </section>
 
