@@ -1,86 +1,130 @@
-import React, { useState } from 'react';
-import type { VerifiedProduct, Supermarket } from '../types';
+import React, { useMemo, useState } from 'react';
+import { STANDARD_CATEGORIES, type VerifiedProduct, type Supermarket } from '../types';
 import { EmptyState } from '../components/EmptyState';
-import { Scale, ExternalLink, ArrowRight, Tag } from 'lucide-react';
+import {
+  formatPrice,
+  getDisplayBrand,
+  getPrimaryImage,
+  formatObservedDate,
+} from '../lib/formatters';
+import { Scale, ExternalLink, ArrowRight, ShoppingBag, Plus, Check, Clock } from 'lucide-react';
 
 interface ComparisonPageProps {
   products: VerifiedProduct[];
   supermarkets: Supermarket[];
   onSelectProduct: (product: VerifiedProduct) => void;
+  onAddToList: (productId: string) => void;
+  isInList: (productId: string) => boolean;
 }
 
 export const ComparisonPage: React.FC<ComparisonPageProps> = ({
   products,
   supermarkets,
-  onSelectProduct
+  onSelectProduct,
+  onAddToList,
+  isInList,
 }) => {
   const [filterQuery, setFilterQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [sortBy, setSortBy] = useState<'savings_desc' | 'price_asc' | 'name'>('savings_desc');
 
   // Strictly filter for products verified across at least 2 distinct supermarkets
-  const crossStoreProducts = products.filter(p => {
-    const uniqueStores = new Set(p.Offers.map(o => o.SupermarketSlug));
-    return uniqueStores.size >= 2;
-  });
+  const crossStoreProducts = useMemo(() => {
+    return products.filter(p => {
+      const uniqueStores = new Set(p.Offers.map(o => o.SupermarketSlug));
+      return uniqueStores.size >= 2;
+    });
+  }, [products]);
 
-  const displayProducts = crossStoreProducts.filter(p => {
-    if (!filterQuery.trim()) return true;
-    const q = filterQuery.toLowerCase();
-    return p.CanonicalName.toLowerCase().includes(q) || p.Brand.toLowerCase().includes(q);
-  });
-
-  const formatPrice = (val?: number | null) => {
-    if (val === undefined || val === null || val <= 0) return null;
-    return `Rs. ${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  const displayProducts = useMemo(() => {
+    return crossStoreProducts
+      .filter(p => {
+        if (selectedCategory !== 'all' && p.Category !== selectedCategory) return false;
+        if (!filterQuery.trim()) return true;
+        const q = filterQuery.toLowerCase();
+        return (
+          p.CanonicalName.toLowerCase().includes(q) ||
+          getDisplayBrand(p.Brand).toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        if (sortBy === 'savings_desc') return b.PriceDifference - a.PriceDifference;
+        if (sortBy === 'price_asc') return a.MinPrice - b.MinPrice;
+        return a.CanonicalName.localeCompare(b.CanonicalName);
+      });
+  }, [crossStoreProducts, filterQuery, selectedCategory, sortBy]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Page Header */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-sm">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-                <Scale className="w-4 h-4" />
-              </div>
-              <h2 className="text-xl font-bold text-slate-900">Cross-Supermarket Price Comparison</h2>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold mb-2">
+              <Scale className="w-3.5 h-3.5" />
+              <span>Verified Identical Products &amp; Pack Sizes</span>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Side-by-side comparison of verified offers. The cheapest verified price is automatically highlighted.
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+              Compare Supermarket Prices
+            </h1>
+            <p className="mt-1 text-xs sm:text-sm text-slate-600">
+              Side-by-side comparison across Cargills Food City, Arpico Supercentre, and Keells Super. Cheapest verified offer is highlighted.
             </p>
           </div>
 
-          <div className="w-full md:w-72">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
-              placeholder="Filter comparisons..."
-              className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
+              placeholder="Filter matched products..."
+              className="w-full sm:w-56 px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
             />
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-800"
+            >
+              <option value="all">All Categories</option>
+              {STANDARD_CATEGORIES.map(c => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+              className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-800"
+            >
+              <option value="savings_desc">Biggest Savings</option>
+              <option value="price_asc">Lowest Price</option>
+              <option value="name">Name (A-Z)</option>
+            </select>
           </div>
         </div>
 
         {/* Supermarket Legend Bar */}
         <div className="mt-6 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           {supermarkets.map(s => (
-            <div key={s.Slug} className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-              <span className={`w-2.5 h-2.5 rounded-full ${s.IntegrationStatus === 'active' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            <div key={s.Slug} className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${s.IntegrationStatus === 'active' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
               <div className="min-w-0 flex-1">
                 <span className="font-bold text-slate-800 block truncate">{s.Name}</span>
-                <span className="text-[10px] text-slate-500 capitalize">{s.IntegrationStatus === 'active' ? 'Live Price Feed' : 'Blocked (Auth Required)'}</span>
+                <span className="text-[11px] text-slate-500 capitalize">{s.IntegrationStatus}</span>
               </div>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Comparison Table / Cards */}
+      {/* Comparison Rows */}
       {displayProducts.length === 0 ? (
         <EmptyState
-          title="No Cross-Supermarket Comparisons Verified Yet"
-          description="PriceWise LK strictly displays comparisons only when the exact same product is confirmed across at least two different supermarkets. Currently, products from Cargills and Arpico have been indexed, but no identical product has been matched across both stores. Check back as additional categories are collected."
-          onRefresh={() => setFilterQuery('')}
+          title="No Cross-Supermarket Comparisons Found"
+          description="PriceWise LK strictly compares only verified identical products with matching brands and pack sizes across at least two supermarkets."
+          onRefresh={() => {
+            setFilterQuery('');
+            setSelectedCategory('all');
+          }}
         />
       ) : (
         <div className="space-y-4">
@@ -88,171 +132,133 @@ export const ComparisonPage: React.FC<ComparisonPageProps> = ({
             const cargillsOffer = product.Offers.find(o => o.SupermarketSlug === 'cargills');
             const arpicoOffer = product.Offers.find(o => o.SupermarketSlug === 'arpico');
             const keellsOffer = product.Offers.find(o => o.SupermarketSlug === 'keells');
-            const keellsStatus = supermarkets.find(s => s.Slug === 'keells')?.IntegrationStatus ?? 'blocked';
             const hasSavings = product.PriceDifference > 0;
+            const imgUrl = getPrimaryImage(product);
+            const inList = isInList(product.Id);
+
+            const renderOfferCell = (
+              storeLabel: string,
+              offer?: typeof cargillsOffer
+            ) => {
+              const isCheapest = Boolean(offer && offer.CurrentPrice === product.MinPrice);
+              return (
+                <div
+                  className={`p-3.5 rounded-xl border ${
+                    isCheapest
+                      ? 'bg-emerald-50/70 border-emerald-300 ring-1 ring-emerald-300'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="font-bold text-slate-700">{storeLabel}</span>
+                    {isCheapest && (
+                      <span className="bg-emerald-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
+                        Cheapest
+                      </span>
+                    )}
+                  </div>
+                  {offer ? (
+                    <div>
+                      <span className="text-base font-extrabold text-slate-900 tabular-nums">
+                        {formatPrice(offer.CurrentPrice)}
+                      </span>
+                      {offer.OriginalPrice && offer.OriginalPrice > offer.CurrentPrice && (
+                        <span className="text-[11px] text-slate-400 line-through block tabular-nums">
+                          {formatPrice(offer.OriginalPrice)}
+                        </span>
+                      )}
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                        <span className="flex items-center gap-0.5 truncate">
+                          <Clock className="w-2.5 h-2.5 shrink-0" />
+                          <span>{formatObservedDate(offer.LastObservedAt)}</span>
+                        </span>
+                        {offer.ProductUrl && (
+                          <a
+                            href={offer.ProductUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-emerald-700 hover:underline font-semibold flex items-center gap-0.5 shrink-0"
+                          >
+                            <span>Store</span>
+                            <ExternalLink className="w-2.5 h-2.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-slate-400 italic block mt-2">Not listed</span>
+                  )}
+                </div>
+              );
+            };
 
             return (
               <div
                 key={product.Id}
-                className="bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-300 p-5 shadow-sm transition flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6"
+                className="bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-300 p-5 shadow-sm transition flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5"
               >
-                {/* Product Summary Column */}
-                <div className="flex items-start gap-4 min-w-[280px] max-w-sm">
-                  <div className="w-16 h-16 rounded-xl bg-slate-50 border border-slate-100 p-2 flex items-center justify-center shrink-0">
-                    {product.Offers[0]?.ImageUrl ? (
+                {/* Product Summary */}
+                <div className="flex items-start gap-4 min-w-[260px] lg:max-w-sm">
+                  <div
+                    onClick={() => onSelectProduct(product)}
+                    className="w-16 h-16 rounded-xl bg-slate-50 border border-slate-100 p-2 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    {imgUrl ? (
                       <img
-                        src={product.Offers[0].ImageUrl}
+                        src={imgUrl}
                         alt={product.CanonicalName}
                         className="max-h-full max-w-full object-contain mix-blend-multiply"
+                        loading="lazy"
                       />
                     ) : (
-                      <Tag className="w-6 h-6 text-slate-400" />
+                      <ShoppingBag className="w-6 h-6 text-slate-300" />
                     )}
                   </div>
 
                   <div className="min-w-0">
-                    <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                      {product.Brand} • {product.Quantity > 0 ? `${product.Quantity} ${product.Unit}` : product.Unit}
+                    <span className="text-[10px] uppercase font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                      {getDisplayBrand(product.Brand)} • {product.Quantity > 0 ? `${product.Quantity} ${product.Unit}` : product.Unit}
                     </span>
-                    <h4 
+                    <h4
                       onClick={() => onSelectProduct(product)}
-                      className="font-bold text-slate-900 text-sm hover:text-emerald-700 cursor-pointer mt-1 line-clamp-2"
+                      className="font-display font-bold text-slate-900 text-sm hover:text-emerald-700 cursor-pointer mt-1 line-clamp-2"
                     >
                       {product.CanonicalName}
                     </h4>
 
                     {hasSavings && (
-                      <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                        <span>Save {formatPrice(product.PriceDifference)}</span>
+                      <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md tabular-nums">
+                        Save {formatPrice(product.PriceDifference)}
                       </span>
                     )}
                   </div>
                 </div>
 
                 {/* Supermarket Offers Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full lg:w-auto lg:flex-1 lg:max-w-2xl">
-                  {/* Cargills Column */}
-                  <div className={`p-3.5 rounded-xl border ${
-                    cargillsOffer && cargillsOffer.CurrentPrice === product.MinPrice
-                      ? 'bg-emerald-50/60 border-emerald-300 ring-1 ring-emerald-300'
-                      : 'bg-slate-50 border-slate-200'
-                  }`}>
-                    <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="font-bold text-slate-700">Cargills</span>
-                      {cargillsOffer && cargillsOffer.CurrentPrice === product.MinPrice && (
-                        <span className="bg-emerald-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded">Cheapest</span>
-                      )}
-                    </div>
-                    {cargillsOffer ? (
-                      <div>
-                        <span className="text-base font-extrabold text-slate-900">
-                          {formatPrice(cargillsOffer.CurrentPrice)}
-                        </span>
-                        <a
-                          href={cargillsOffer.ProductUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-2 text-[11px] text-emerald-600 hover:text-emerald-800 font-medium flex items-center gap-1"
-                        >
-                          <span>Store Link</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-slate-400 italic block mt-2">Not listed</span>
-                    )}
-                  </div>
-
-                  {/* Arpico Column */}
-                  <div className={`p-3.5 rounded-xl border ${
-                    arpicoOffer && arpicoOffer.CurrentPrice === product.MinPrice
-                      ? 'bg-emerald-50/60 border-emerald-300 ring-1 ring-emerald-300'
-                      : 'bg-slate-50 border-slate-200'
-                  }`}>
-                    <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="font-bold text-slate-700">Arpico</span>
-                      {arpicoOffer && arpicoOffer.CurrentPrice === product.MinPrice && (
-                        <span className="bg-emerald-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded">Cheapest</span>
-                      )}
-                    </div>
-                    {arpicoOffer ? (
-                      <div>
-                        <span className="text-base font-extrabold text-slate-900">
-                          {formatPrice(arpicoOffer.CurrentPrice)}
-                        </span>
-                        {arpicoOffer.OriginalPrice && arpicoOffer.OriginalPrice > arpicoOffer.CurrentPrice && (
-                          <span className="text-[11px] text-slate-400 line-through block">
-                            {formatPrice(arpicoOffer.OriginalPrice)}
-                          </span>
-                        )}
-                        <a
-                          href={arpicoOffer.ProductUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-2 text-[11px] text-emerald-600 hover:text-emerald-800 font-medium flex items-center gap-1"
-                        >
-                          <span>Store Link</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-slate-400 italic block mt-2">Not listed</span>
-                    )}
-                  </div>
-
-                  {/* Keells Column */}
-                  <div className={`p-3.5 rounded-xl border ${
-                    keellsOffer && keellsOffer.CurrentPrice === product.MinPrice
-                      ? 'bg-emerald-50/60 border-emerald-300 ring-1 ring-emerald-300'
-                      : keellsOffer
-                        ? 'bg-slate-50 border-slate-200'
-                        : 'bg-amber-50/40 border-amber-200/80'
-                  }`}>
-                    <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="font-bold text-slate-700">Keells</span>
-                      {keellsOffer ? (
-                        keellsOffer.CurrentPrice === product.MinPrice && (
-                          <span className="bg-emerald-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded">Cheapest</span>
-                        )
-                      ) : keellsStatus === 'blocked' ? (
-                        <span className="text-amber-700 bg-amber-100 text-[10px] font-semibold px-1.5 py-0.2 rounded">Blocked</span>
-                      ) : null}
-                    </div>
-                    {keellsOffer ? (
-                      <div>
-                        <span className="text-base font-extrabold text-slate-900">
-                          {formatPrice(keellsOffer.CurrentPrice)}
-                        </span>
-                        {keellsOffer.OriginalPrice && keellsOffer.OriginalPrice > keellsOffer.CurrentPrice && (
-                          <span className="text-[11px] text-slate-400 line-through block">
-                            {formatPrice(keellsOffer.OriginalPrice)}
-                          </span>
-                        )}
-                        <a
-                          href={keellsOffer.ProductUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-2 text-[11px] text-emerald-600 hover:text-emerald-800 font-medium flex items-center gap-1"
-                        >
-                          <span>Store Link</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-slate-500 italic block mt-2">
-                        {keellsStatus === 'blocked' ? 'Feed pending authorization' : 'Not listed'}
-                      </span>
-                    )}
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full lg:flex-1 lg:max-w-2xl">
+                  {renderOfferCell('Cargills', cargillsOffer)}
+                  {renderOfferCell('Arpico', arpicoOffer)}
+                  {renderOfferCell('Keells', keellsOffer)}
                 </div>
 
-                {/* Details Button */}
-                <div className="shrink-0 self-end lg:self-center">
+                {/* Actions */}
+                <div className="flex sm:flex-row lg:flex-col gap-2 shrink-0 self-end lg:self-center">
+                  <button
+                    onClick={() => onAddToList(product.Id)}
+                    className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition ${
+                      inList
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-slate-100 hover:bg-emerald-50 text-slate-700'
+                    }`}
+                  >
+                    {inList ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                    <span>{inList ? 'In List' : 'Add to List'}</span>
+                  </button>
                   <button
                     onClick={() => onSelectProduct(product)}
-                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-700 font-semibold text-xs transition flex items-center gap-1"
+                    className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1"
                   >
-                    <span>Price History</span>
+                    <span>History</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
