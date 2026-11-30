@@ -7,17 +7,40 @@ import {
   getDisplayBrand,
   getPrimaryImage,
 } from '../lib/formatters';
-import { Tag, ExternalLink, Plus, Check, ArrowRight, ShoppingBag } from 'lucide-react';
+import { Tag, ExternalLink, Plus, Check, ArrowRight, ShoppingBag, RefreshCw, AlertTriangle } from 'lucide-react';
 
 interface OffersPageProps {
   products: VerifiedProduct[];
+  isLoading?: boolean;
+  isRefreshing?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onSelectProduct: (product: VerifiedProduct) => void;
   onAddToList: (productId: string) => void;
   isInList: (productId: string) => boolean;
 }
 
+const OffersSkeleton: React.FC = () => (
+  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+    {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
+      <div key={i} className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden animate-pulse">
+        <div className="h-44 bg-slate-100" />
+        <div className="p-4 space-y-3">
+          <div className="h-4 bg-slate-200 rounded w-5/6" />
+          <div className="h-6 bg-slate-100 rounded w-1/2" />
+          <div className="h-8 bg-slate-100 rounded-lg" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
+
 export const OffersPage: React.FC<OffersPageProps> = ({
   products,
+  isLoading = false,
+  isRefreshing = false,
+  error = null,
+  onRetry,
   onSelectProduct,
   onAddToList,
   isInList,
@@ -70,8 +93,33 @@ export const OffersPage: React.FC<OffersPageProps> = ({
         </div>
       </div>
 
-      {/* Results or Honest Empty State */}
-      {discountedProducts.length === 0 ? (
+      {isRefreshing && discountedProducts.length > 0 && (
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+          <span>Refreshing offers…</span>
+        </div>
+      )}
+
+      {/* Loading / Error / Empty / Results */}
+      {isLoading && discountedProducts.length === 0 ? (
+        <OffersSkeleton />
+      ) : error && discountedProducts.length === 0 ? (
+        <div className="bg-white rounded-3xl border border-rose-200 p-8 text-center space-y-3 shadow-sm">
+          <AlertTriangle className="w-9 h-9 text-rose-500 mx-auto" />
+          <h3 className="font-display font-bold text-lg text-slate-900">Could Not Load Store Offers</h3>
+          <p className="text-xs text-slate-600 max-w-md mx-auto">{error}</p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-[44px] px-5 rounded-full bg-[#103B2B] hover:bg-[#185C3D] text-[#F6F3E8] text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
+          )}
+        </div>
+      ) : discountedProducts.length === 0 ? (
         <EmptyState
           title="No Confirmed Discounts Recorded in Latest Run"
           description="PriceWise LK strictly displays discounts only when a supermarket explicitly reports both an original price and a lower promotional price. No active confirmed markdowns were found for the current filter."
