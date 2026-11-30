@@ -6,10 +6,9 @@ import {
   getBestPriceDrop,
   getDisplayBrand,
   getPrimaryImage,
-  formatObservedDate,
   type VerifiedPriceDrop,
 } from '../lib/formatters';
-import { TrendingDown, Plus, Check, ArrowRight, Clock, ShoppingBag } from 'lucide-react';
+import { TrendingDown, Plus, Check, ArrowRight, ShoppingBag } from 'lucide-react';
 
 interface PriceDropsPageProps {
   products: VerifiedProduct[];

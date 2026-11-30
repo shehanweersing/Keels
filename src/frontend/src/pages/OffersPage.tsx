@@ -6,9 +6,8 @@ import {
   getBestConfirmedDiscount,
   getDisplayBrand,
   getPrimaryImage,
-  formatObservedDate,
 } from '../lib/formatters';
-import { Tag, ExternalLink, Plus, Check, Clock, ArrowRight, ShoppingBag } from 'lucide-react';
+import { Tag, ExternalLink, Plus, Check, ArrowRight, ShoppingBag } from 'lucide-react';
 
 interface OffersPageProps {
   products: VerifiedProduct[];
