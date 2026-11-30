@@ -1,152 +1,171 @@
-# PriceWise LK — Sri Lankan Supermarket Price Intelligence
+# PriceWise LK
 
-> **Real-World Sri Lankan Supermarket Price Comparison Application**  
-> Built with C# / .NET 10 LTS, React, TypeScript, Vite, Tailwind CSS, PostgreSQL / Supabase, and GitHub Actions.
+PriceWise LK is a supermarket price comparison platform for Sri Lankan consumers. It collects publicly listed shelf prices, pack sizes, and availability from major Sri Lankan supermarket websites and presents side-by-side comparisons in LKR (`Rs.`) so shoppers can check prices before visiting a store.
 
----
-
-## 1. Absolute Requirement: Real Data Only
-
-PriceWise LK adheres to a strict data integrity policy:
-- **No fake products, simulated prices, or fictional records.**
-- **No mock API responses presented as real data.**
-- **No randomly generated discounts, ratings, images, or price histories.**
-- **All supermarket prices are verified directly from authorized public endpoints.**
-- If a supermarket cannot be accessed using authorized methods (such as Keells requiring encrypted sessions and anti-bot challenge cookies), it is marked as **Blocked** with the exact blocker disclosed. No fake data is used as a fallback.
+PriceWise LK is a price-intelligence tool, not a grocery delivery or e-commerce service.
 
 ---
 
-## 2. Live Supermarket Integrations
+## Features
 
-| Supermarket | Platform | Integration Status | Permitted Method | Verified Data Format |
-| :--- | :--- | :--- | :--- | :--- |
-| **Cargills Food City** | `cargillsonline.com/Web/` | **Active & Verified** | Public ASP.NET POST search endpoint (`/Web/GetSearchBarProductsV1`) | Clean JSON: SKU, Item Name, Category, Unit, Unit Size, Exact LKR Price, Image URL, EnId. |
-| **Arpico Supercentre** | `myarpico.com/shop/` | **Active & Verified** | Public OpenCart Search & Catalog (`index.php?route=product/search`) | HTML (OpenCart): Product Thumbnails, Current Price, Original Price, Image URL, Product URL. |
-| **Keells Super** | `keellssuper.com` | **Blocked (Auth & Session Encryption Required)** | None publicly permitted without session encryption | Backend APIs (`zebraliveback.keellssuper.com`) require custom encrypted `usersessionid` headers and Cloudflare challenge tokens. Direct unauthenticated requests return `HTTP 401 Unauthorized`. Automated bypass is strictly prohibited. |
-
-For detailed network analysis, headers, and robots.txt reviews, see [docs/source-audit.md](file:///docs/source-audit.md).
-
----
-
-## 3. Technology Stack
-
-- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons.
-- **Data Collection**: C# / .NET 8 CLI (`PriceWise.Collector`), `HttpClient`, `HtmlAgilityPack`, Structured Console Logging, Microsoft Dependency Injection.
-- **Database & Storage**: PostgreSQL hosted by Supabase, SQL Migrations, Row Level Security (RLS) policies (read-only public `anon` access, privileged `service_role` writes).
-- **Automation**: GitHub Actions scheduled workflows (15-minute cron interval, per-source scheduling, manual diagnostic triggers).
-- **Hosting**: Cloudflare Pages (Frontend) + Supabase (Database) + GitHub Actions (Collector).
+- **Cross-Store Price Comparison:** Compares identical products (matched by barcode or brand, variant, quantity, and unit) across supported supermarkets and highlights the lowest available price.
+- **Category & Keyword Search:** Browse 12 standardized grocery categories (`Fruits`, `Vegetables`, `Meat`, `Seafood`, `Dairy & Eggs`, `Bakery`, `Frozen Food`, `Snacks & Confectionery`, `Grocery`, `Beverages`, `Household`, `Personal Care`) with filtering by supermarket, category, multi-store availability, and price sort order.
+- **Today's Offers & Price Drops:** Lists confirmed store discounts (where `original_price > price`) and historical price reductions calculated from recorded price observations.
+- **Product Details & Price History:** Displays product specifications, per-store prices, external store links, and observed price history.
+- **Shopping List:** Client-side (`localStorage`) shopping list that calculates estimated store-by-store basket totals across supermarkets.
+- **Collector Audit Log:** Public status page showing each supermarket integration's status and recent collector run counts.
 
 ---
 
-## 4. Project Structure
+## Tech Stack
 
-```
-PriceWise-LK/
-├── .agents/
-│   └── rules/
-│       └── project-rules.md         # Permanent always-on agent engineering rules
-├── docs/
-│   ├── source-audit.md              # Live feasibility audit of Sri Lankan supermarkets
-│   └── architecture.md             # System architecture & matching engine design
-├── database/
-│   ├── migrations/
-│   │   ├── 001_initial_schema.sql   # Relational schema (7 tables, exact money types)
-│   │   └── 002_row_level_security.sql # RLS policies: read-only public, write service_role
-│   └── seed_initial_metadata.sql    # Verified supermarkets and store locations ONLY
-├── src/
-│   ├── collector/                   # .NET 8 C# Data Collection Engine
-│   │   ├── PriceWise.Collector/
-│   │   │   ├── Adapters/            # Supermarket adapters (Cargills, Arpico, Keells)
-│   │   │   ├── Matching/            # Cross-store canonical product matching engine
-│   │   │   ├── Models/              # Relational models & raw scraped DTOs
-│   │   │   ├── Storage/             # Supabase & Local JSON persistence services
-│   │   │   ├── Validation/          # Price, quantity, URL & hygiene validation
-│   │   │   └── Program.cs           # CLI runner with structured logging
-│   │   └── PriceWise.Collector.Tests/
-│   │       ├── MatchingTests.cs     # Barcode, quantity, and unit normalization tests
-│   │       └── ValidationTests.cs   # Price safeguard limits and regex unit parsing tests
-│   └── frontend/                    # React + Vite + Tailwind Web Application
-│       ├── public/data/             # Verified live catalog JSON snapshots
-│       ├── src/
-│       │   ├── components/          # Navbar, Footer, StatusBadge, ProductCard, EmptyState
-│       │   ├── lib/supabase.ts      # Read-only Supabase & offline-resilient data loader
-│       │   ├── pages/               # Home, Search, Comparison, Details, Status
-│       │   └── types/               # TypeScript interfaces
-│       └── package.json
+- **Frontend:** React 18, TypeScript, Vite 5, Tailwind CSS 3, Lucide React, `@supabase/supabase-js`
+- **Collector & Matching Service:** .NET 10 (`PriceWise.Collector`), `HtmlAgilityPack`, `Microsoft.Extensions.Http`, `Microsoft.Extensions.Logging.Console`
+- **Database & Security:** Supabase (PostgreSQL) with Row Level Security (RLS)
+- **CI/CD & Hosting:** GitHub Actions (scheduled price collection and Cloudflare Pages deployment)
+
+---
+
+## Architecture
+
+1. **Collector (`src/collector/PriceWise.Collector`):** A .NET 10 console application runs supermarket-specific adapters against public storefront endpoints, normalizes categories and units, and runs `ProductMatcher` to link identical items across stores.
+2. **Database (`database/migrations`):** Normalized listings, store-specific listings, historical `price_observations`, `product_matches`, and `collector_runs` are stored in Supabase PostgreSQL. The collector authenticates with `SUPABASE_SERVICE_ROLE_KEY` for writes.
+3. **Frontend (`src/frontend`):** A static React SPA reads public catalog data directly from Supabase using `VITE_SUPABASE_ANON_KEY`, enforced by read-only RLS policies (`FOR SELECT TO anon, authenticated`).
+
+---
+
+## Supported Supermarkets
+
+- **Cargills Food City** (`cargills`) — Public JSON search catalog
+- **Arpico Supercentre** (`arpico`) — Public OpenCart search catalog
+- **Keells Super** (`keells`) — Public guest-browsing JSON API
+- **Glomark** (`glomark`) — Public department JSON endpoint (`/ajax_products_by_department`)
+- **SPAR Supermarket** (`spar`) — Public Shopify catalog (`/products.json`)
+
+Supermarket names are used strictly for price comparison. PriceWise LK has no affiliation, partnership, or endorsement from any listed retailer.
+
+---
+
+## Data Collection and Synchronization
+
+Each supermarket adapter implements `ISupermarketCollector` and applies rate-limiting delays and bounded retries. Collected items are validated (`DataValidator`) and categorized (`CategoryNormalizer`) into the 12 standard categories before matching:
+
+1. **Tier 1:** Exact barcode / GTIN match.
+2. **Tier 2:** Brand, normalized quantity, unit (`g`, `kg`, `ml`, `l`, `pcs`, `packs`, `m`, `cm`), and title token similarity.
+
+Uncertain matches are kept separate rather than merging different pack sizes or variants. Each run records start/finish timestamps, checked/updated counts, and any errors in `collector_runs`.
+
+---
+
+## Project Structure
+
+```text
+.
 ├── .github/
 │   └── workflows/
-│       ├── collect-prices.yml       # 15-minute scheduled collector workflow
-│       └── deploy-frontend.yml      # Cloudflare Pages deployment workflow
-├── .env.example                     # Environment variables template
+│       ├── collect-prices.yml      # Scheduled 15-minute collector run
+│       └── deploy-frontend.yml     # Build and deploy frontend to Cloudflare Pages
+├── database/
+│   ├── migrations/
+│   │   ├── 001_initial_schema.sql
+│   │   ├── 002_row_level_security.sql
+│   │   └── 003_cleanup_orphan_products.sql
+│   └── seed_initial_metadata.sql
+├── docs/                           # Architecture and audit notes
+├── src/
+│   ├── collector/
+│   │   ├── PriceWise.sln
+│   │   ├── PriceWise.Collector/    # .NET 10 collector, matching, normalization, Supabase storage
+│   │   └── PriceWise.Collector.Tests/
+│   └── frontend/
+│       ├── public/                 # Self-hosted fonts and optimized WebP assets
+│       └── src/
+│           ├── components/         # Navbar, Footer, ProductCard, EmptyState, StatusBadge
+│           ├── hooks/              # useShoppingList (localStorage)
+│           ├── lib/                # Supabase client, queries, formatters
+│           └── pages/              # Home, Search, Comparison, Offers, PriceDrops, ShoppingList, Details, Status
+├── .env.example
 └── README.md
 ```
 
 ---
 
-## 5. Getting Started Locally
+## Getting Started
 
 ### Prerequisites
-- **.NET SDK 8.0+**
-- **Node.js 20+** & **npm**
-- (Optional) **Supabase Project** (a local JSON fallback is provided automatically for offline testing)
 
-### Step 1: Clone and Configure Environment
-```bash
-cp .env.example .env
-```
-Populate `.env` with your Supabase credentials if using a cloud database:
+- Node.js 20+ and npm
+- .NET 10 SDK (required for building and running the collector and unit tests)
+- A Supabase project with the SQL migrations in `database/migrations/` applied
+
+### Environment Variables
+
+Copy `.env.example` to `.env` in the repository root and fill in your Supabase credentials:
+
 ```env
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=eyJhbGciOi...
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOi...
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=your-supabase-anon-key-here
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key-here
+
+COLLECTOR_STORAGE_MODE=supabase
+COLLECTOR_REQUEST_DELAY_MS=2000
+COLLECTOR_HTTP_TIMEOUT_SECONDS=20
+COLLECTOR_MAX_RETRIES=3
+LOG_LEVEL=Information
 ```
 
-### Step 2: Database Setup (PostgreSQL / Supabase)
-Execute the migrations in order:
-1. `database/migrations/001_initial_schema.sql`
-2. `database/migrations/002_row_level_security.sql`
-3. `database/seed_initial_metadata.sql`
+Never expose `SUPABASE_SERVICE_ROLE_KEY` to `VITE_*` variables or frontend code.
 
-### Step 3: Run Collector Unit Tests
-```bash
-dotnet test src/collector/PriceWise.sln
-```
+### Frontend Local Development
 
-### Step 4: Run Live Price Collection
-Execute the collector to fetch real, point-in-time shelf prices from Cargills and Arpico:
-```bash
-dotnet run --project src/collector/PriceWise.Collector -- --supermarket all --terms "milk,tea,rice"
-```
-The collector will:
-1. Query Cargills Food City live API (e.g. 180+ real products).
-2. Query Arpico Supercentre live OpenCart search (e.g. 45+ real products).
-3. Audit Keells Super endpoint and record status `blocked` without fictional data.
-4. Normalize and cross-match items by brand, title tokens, quantity, and units.
-5. Export verified data to `src/frontend/public/data/verified_catalog.json` and Supabase.
-
-### Step 5: Start the Frontend Application
 ```bash
 cd src/frontend
 npm install
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) to view the live responsive comparison web app!
+
+Production build check:
+
+```bash
+cd src/frontend
+npm run build
+```
+
+### Collector & Unit Tests
+
+Run the collector test suite from the repository root:
+
+```bash
+dotnet test src/collector/PriceWise.sln
+```
+
+Run the collector manually for all supermarkets or a single adapter:
+
+```bash
+dotnet run --project src/collector/PriceWise.Collector -- --supermarket all --terms "milk,tea,rice,dhal,sugar,biscuit"
+```
+
+Set `COLLECTOR_STORAGE_MODE=local` in `.env` if you want to test collection without writing to Supabase.
 
 ---
 
-## 6. Frontend Features
+## Automated Workflows
 
-- **Home Page**: Hero search, supermarket status summary, verified recently observed deals, and data freshness badge.
-- **Search Page**: Search actual indexed products with filters by supermarket, category, and sorting by lowest price, highest price, or biggest savings.
-- **Comparison Page**: Side-by-side supermarket offer comparison highlighting the cheapest verified offer in green, calculating exact savings in LKR, and linking directly to store pages.
-- **Product Details**: Complete canonical identity, verified store offerings, price history observation logs, and matching verification method.
-- **Status & Audits**: Live integration health for Cargills, Arpico, and Keells, last observation timestamps, error logs, and honest architectural blockers.
+- **Price Collection (`.github/workflows/collect-prices.yml`):** Runs on a 15-minute cron schedule (`7,22,37,52 * * * *`) and supports manual `workflow_dispatch` with `supermarket` and `search_terms` inputs. It runs `dotnet test`, executes the collector against Supabase, and uploads snapshot/log artifacts.
+- **Frontend Deployment (`.github/workflows/deploy-frontend.yml`):** Runs on pushes and pull requests to `master`/`main` (plus `workflow_dispatch`). It validates that `VITE_SUPABASE_ANON_KEY` is not a secret key, runs `npm ci && npm run build` in `src/frontend`, and deploys `src/frontend/dist` to Cloudflare Pages (`pricewise-lk`).
 
 ---
 
-## 7. Security & Compliance
+## Current Limitations
 
-- **No Secrets in Bundles**: Frontend strictly uses `VITE_SUPABASE_ANON_KEY` restricted by PostgreSQL Row Level Security (RLS) policies to `SELECT` operations only.
-- **Service Role Lockdown**: `SUPABASE_SERVICE_ROLE_KEY` is exclusively used by trusted GitHub Actions runners or local collector processes for database writes.
-- **Zero Bypass Policy**: No anti-bot bypasses, CAPTCHA workarounds, or undocumented private API hacks.
+- **Retailer Rate Limits:** Public storefronts (notably SPAR's Shopify endpoint) can return HTTP 429 rate-limit responses, which temporarily places that integration into `maintenance` status until a subsequent scheduled run succeeds.
+- **Conservative Cross-Store Matching:** Many products exist in only one supermarket's catalog or lack shared barcodes, so only verified identical matches appear in side-by-side comparisons.
+- **Client-Side Hash Navigation:** In-app views sync with `window.history` using hash state (`#compare`, `#search`, `#details`), so direct deep-linking to individual product URLs is not implemented.
+- **.NET 10 Requirement:** Building or testing `src/collector` locally requires the .NET 10 SDK; earlier SDKs (such as .NET 8) will fail with `NETSDK1045`.
+
+---
+
+## Disclaimer
+
+Prices, discounts, and stock availability are collected periodically from public supermarket websites and may change without notice. Always verify the final price and availability directly with the supermarket before purchasing.
