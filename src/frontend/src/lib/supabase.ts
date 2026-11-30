@@ -20,7 +20,38 @@ export const supabase = (supabaseUrl && supabaseAnonKey && !isSecretKeyMistake &
   : null;
 
 const CATALOG_CACHE_KEY = 'pricewise_lk_catalog_cache_v2';
+const HOME_CACHE_KEY = 'pricewise_lk_home_highlights_v1';
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+export interface HomepageHighlights {
+  categoryCounts: Record<string, number>;
+  categorySamples: Record<string, string | null>;
+  multiStoreProducts: VerifiedProduct[];
+  discountedProducts: VerifiedProduct[];
+  latestObservedAt: string | null;
+  fetchedAt: number;
+}
+
+export function getCachedHomepageHighlights(): HomepageHighlights | null {
+  try {
+    const raw = sessionStorage.getItem(HOME_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.fetchedAt !== 'number') return null;
+    if (Date.now() - parsed.fetchedAt > CACHE_TTL_MS) return null;
+    return parsed as HomepageHighlights;
+  } catch {
+    return null;
+  }
+}
+
+function setCachedHomepageHighlights(data: HomepageHighlights) {
+  try {
+    sessionStorage.setItem(HOME_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 export function normalizeFrontendCategory(raw?: string | null): string {
   const val = (raw || '').trim();
@@ -172,7 +203,7 @@ async function fetchObservationsParallel(
   const priceMap = new Map<string, { latest: any; history: any[] }>();
   if (!supabase || storeProductIds.length === 0) return priceMap;
 
-  const chunkSize = 400;
+  const chunkSize = 120;
   const chunks: string[][] = [];
   for (let i = 0; i < storeProductIds.length; i += chunkSize) {
     chunks.push(storeProductIds.slice(i, i + chunkSize));
@@ -185,6 +216,7 @@ async function fetchObservationsParallel(
         .select('store_product_id, price, original_price, currency, observed_at')
         .in('store_product_id', chunk)
         .order('observed_at', { ascending: false })
+        .limit(1000)
     )
   );
 
@@ -233,6 +265,136 @@ const STORE_PRODUCT_SELECT = `
     slug
   )
 `;
+
+/**
+ * Lightweight homepage query: fetches only category index, ~25 multi-store matched products,
+ * 2 dynamic category sample images (Household, Personal Care), and top confirmed discounts.
+ * Avoids downloading the full 3,368-row catalog + 27k observations on initial homepage load.
+ */
+export async function fetchHomepageHighlights(signal?: AbortSignal): Promise<HomepageHighlights> {
+  if (!supabase) {
+    return {
+      categoryCounts: {},
+      categorySamples: {},
+      multiStoreProducts: [],
+      discountedProducts: [],
+      latestObservedAt: null,
+      fetchedAt: Date.now(),
+    };
+  }
+
+  // 1. Minimal index query: just product_id, supermarket_id, last_observed_at, and product category
+  const pageSize = 1000;
+  const indexRows: any[] = [];
+  let from = 0;
+  while (true) {
+    let q = supabase
+      .from('store_products')
+      .select('id, product_id, supermarket_id, image_url, last_observed_at, products!inner(category)')
+      .order('last_observed_at', { ascending: false })
+      .range(from, from + pageSize - 1);
+    if (signal) q = q.abortSignal(signal);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) break;
+    indexRows.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+
+  const categoryProductSets = new Map<string, Set<string>>();
+  const productStores = new Map<string, Set<string>>();
+  const categorySamples: Record<string, string | null> = {};
+  let latestObservedAt: string | null = null;
+
+  for (const row of indexRows) {
+    if (!latestObservedAt || (row.last_observed_at && row.last_observed_at > latestObservedAt)) {
+      latestObservedAt = row.last_observed_at;
+    }
+    const cat = normalizeFrontendCategory(row.products?.category);
+    let catSet = categoryProductSets.get(cat);
+    if (!catSet) {
+      catSet = new Set();
+      categoryProductSets.set(cat, catSet);
+    }
+    catSet.add(row.product_id);
+
+    let stores = productStores.get(row.product_id);
+    if (!stores) {
+      stores = new Set();
+      productStores.set(row.product_id, stores);
+    }
+    stores.add(row.supermarket_id);
+
+    if ((cat === 'Household' || cat === 'Personal Care') && !categorySamples[cat] && row.image_url) {
+      categorySamples[cat] = row.image_url;
+    }
+  }
+
+  const categoryCounts: Record<string, number> = {};
+  for (const [cat, set] of categoryProductSets.entries()) {
+    categoryCounts[cat] = set.size;
+  }
+
+  const multiProductIds = Array.from(productStores.entries())
+    .filter(([, stores]) => stores.size >= 2)
+    .map(([pid]) => pid)
+    .slice(0, 40);
+
+  // 2. Fetch full details + observations ONLY for multi-store matched products & recent discounts
+  const [multiSpRes, discObsRes] = await Promise.all([
+    multiProductIds.length > 0
+      ? supabase.from('store_products').select(STORE_PRODUCT_SELECT).in('product_id', multiProductIds)
+      : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from('price_observations')
+      .select('store_product_id, price, original_price, currency, observed_at')
+      .not('original_price', 'is', null)
+      .order('observed_at', { ascending: false })
+      .limit(30),
+  ]);
+
+  let multiStoreProducts: VerifiedProduct[] = [];
+  if (multiSpRes.data && multiSpRes.data.length > 0) {
+    const spIds = multiSpRes.data.map((r: any) => r.id);
+    const priceMap = await fetchObservationsParallel(spIds);
+    multiStoreProducts = assembleProductsFromStoreRows(multiSpRes.data, priceMap)
+      .filter(p => (p.SupermarketCount ?? 0) >= 2)
+      .sort((a, b) => b.PriceDifference - a.PriceDifference);
+  }
+
+  let discountedProducts: VerifiedProduct[] = [];
+  const validDiscObs = (discObsRes.data || []).filter(
+    (o: any) => typeof o.original_price === 'number' && o.original_price > o.price && o.price > 0
+  );
+  if (validDiscObs.length > 0) {
+    const discSpIds = Array.from(new Set(validDiscObs.map((o: any) => o.store_product_id))).slice(0, 12);
+    const { data: discSpRows } = await supabase
+      .from('store_products')
+      .select(STORE_PRODUCT_SELECT)
+      .in('id', discSpIds);
+    if (discSpRows && discSpRows.length > 0) {
+      const obsMap = new Map<string, { latest: any; history: any[] }>();
+      for (const o of validDiscObs) {
+        if (!obsMap.has(o.store_product_id)) {
+          obsMap.set(o.store_product_id, { latest: o, history: [o] });
+        }
+      }
+      discountedProducts = assembleProductsFromStoreRows(discSpRows, obsMap);
+    }
+  }
+
+  const result: HomepageHighlights = {
+    categoryCounts,
+    categorySamples,
+    multiStoreProducts,
+    discountedProducts,
+    latestObservedAt,
+    fetchedAt: Date.now(),
+  };
+  setCachedHomepageHighlights(result);
+  return result;
+}
 
 /**
  * Stage 1: Fast initial fetch of the 250 most recently observed active listings

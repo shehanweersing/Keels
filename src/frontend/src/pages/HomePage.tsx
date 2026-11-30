@@ -10,6 +10,7 @@ import {
   getPrimaryImage,
   getDisplayBrand,
 } from '../lib/formatters';
+import type { HomepageHighlights } from '../lib/supabase';
 import {
   ArrowRight,
   ShoppingBag,
@@ -17,11 +18,19 @@ import {
   Check,
   Clock,
   AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 
 interface HomePageProps {
   products: VerifiedProduct[];
+  highlights?: HomepageHighlights | null;
+  highlightsLoading?: boolean;
+  highlightsError?: string | null;
+  onRetryHighlights?: () => void;
   supermarkets: Supermarket[];
+  supermarketsLoading?: boolean;
+  supermarketsError?: string | null;
+  onRetrySupermarkets?: () => void;
   lastUpdated?: string | null;
   isLoading?: boolean;
   isHydratingFull?: boolean;
@@ -33,16 +42,16 @@ interface HomePageProps {
 }
 
 const CATEGORY_IMAGES: Record<string, string> = {
-  'Fruits': '/images/categories/fruits.jpg',
-  'Vegetables': '/images/categories/vegetables.jpg',
-  'Meat': '/images/categories/meat.jpg',
-  'Seafood': '/images/categories/seafood.jpg',
-  'Dairy & Eggs': '/images/categories/dairy-eggs.jpg',
-  'Bakery': '/images/categories/bakery.jpg',
-  'Frozen Food': '/images/categories/frozen-food.jpg',
-  'Snacks & Confectionery': '/images/categories/snacks.jpg',
-  'Grocery': '/images/categories/grocery.jpg',
-  'Beverages': '/images/categories/beverages.jpg',
+  'Fruits': '/images/categories/fruits.webp',
+  'Vegetables': '/images/categories/vegetables.webp',
+  'Meat': '/images/categories/meat.webp',
+  'Seafood': '/images/categories/seafood.webp',
+  'Dairy & Eggs': '/images/categories/dairy-eggs.webp',
+  'Bakery': '/images/categories/bakery.webp',
+  'Frozen Food': '/images/categories/frozen-food.webp',
+  'Snacks & Confectionery': '/images/categories/snacks.webp',
+  'Grocery': '/images/categories/grocery.webp',
+  'Beverages': '/images/categories/beverages.webp',
 };
 
 // Asymmetrical editorial grid spans on lg+ (12-column editorial mosaic)
@@ -78,7 +87,14 @@ const ComparisonSkeleton: React.FC = () => (
 
 export const HomePage: React.FC<HomePageProps> = ({
   products,
+  highlights,
+  highlightsLoading = false,
+  highlightsError = null,
+  onRetryHighlights,
   supermarkets,
+  supermarketsLoading = false,
+  supermarketsError = null,
+  onRetrySupermarkets,
   lastUpdated,
   isLoading = false,
   onSelectProduct,
@@ -87,6 +103,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   isInList,
 }) => {
   const basketParallaxRef = useRef<HTMLDivElement>(null);
+  const dataLoading = highlights ? false : (highlightsLoading || isLoading);
 
   // Subtle desktop-only parallax on the hero basket (respects prefers-reduced-motion)
   useEffect(() => {
@@ -115,22 +132,24 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   // Verified multi-store comparisons (2+ distinct supermarkets, same product/brand/size)
   const multiOffers = useMemo(() => {
-    return products
+    const source = highlights?.multiStoreProducts?.length ? highlights.multiStoreProducts : products;
+    return source
       .filter(p => {
         const availableOffers = p.Offers.filter(o => o.CurrentPrice > 0);
         const stores = new Set(availableOffers.map(o => o.SupermarketSlug));
         return stores.size >= 2;
       })
       .sort((a, b) => b.PriceDifference - a.PriceDifference);
-  }, [products]);
+  }, [highlights, products]);
 
   // Real savings & discovery: confirmed discounts + verified price drops
   const confirmedOffers = useMemo(() => {
-    return products
+    const source = highlights?.discountedProducts?.length ? highlights.discountedProducts : products;
+    return source
       .map(p => ({ product: p, discount: getBestConfirmedDiscount(p) }))
       .filter((x): x is { product: VerifiedProduct; discount: NonNullable<ReturnType<typeof getBestConfirmedDiscount>> } => x.discount !== null)
       .sort((a, b) => b.discount.discountPercent - a.discount.discountPercent);
-  }, [products]);
+  }, [highlights, products]);
 
   const priceDrops = useMemo(() => {
     return products
@@ -142,31 +161,35 @@ export const HomePage: React.FC<HomePageProps> = ({
   const categoryTiles = useMemo(() => {
     return STANDARD_CATEGORIES.map(cat => {
       const catProducts = products.filter(p => p.Category === cat);
+      const count = highlights?.categoryCounts?.[cat] ?? catProducts.length;
       const staticImg = CATEGORY_IMAGES[cat];
       let dynamicImg: string | null = null;
       if (!staticImg) {
-        const preferredPattern =
-          cat === 'Household'
-            ? /detergent|washing powder|dishwash|harpic|sunlight|vim|cleaner/i
-            : cat === 'Personal Care'
-              ? /shampoo|body wash|dove|sunsilk|lotion|face wash|lifebuoy/i
-              : null;
-        const preferredProduct = preferredPattern
-          ? catProducts.find(p => preferredPattern.test(p.CanonicalName) && Boolean(getPrimaryImage(p)))
-          : undefined;
-        dynamicImg = preferredProduct
-          ? getPrimaryImage(preferredProduct)
-          : (catProducts.map(p => getPrimaryImage(p)).find(Boolean) ?? null);
+        dynamicImg = highlights?.categorySamples?.[cat] ?? null;
+        if (!dynamicImg && catProducts.length > 0) {
+          const preferredPattern =
+            cat === 'Household'
+              ? /detergent|washing powder|dishwash|harpic|sunlight|vim|cleaner/i
+              : cat === 'Personal Care'
+                ? /shampoo|body wash|dove|sunsilk|lotion|face wash|lifebuoy/i
+                : null;
+          const preferredProduct = preferredPattern
+            ? catProducts.find(p => preferredPattern.test(p.CanonicalName) && Boolean(getPrimaryImage(p)))
+            : undefined;
+          dynamicImg = preferredProduct
+            ? getPrimaryImage(preferredProduct)
+            : (catProducts.map(p => getPrimaryImage(p)).find(Boolean) ?? null);
+        }
       }
       return {
         name: cat,
-        count: catProducts.length,
+        count,
         imageUrl: staticImg ?? dynamicImg,
         isPackshot: !staticImg && Boolean(dynamicImg),
         spanClass: CATEGORY_SPAN_CLASSES[cat] || 'col-span-1 lg:col-span-3 min-h-[160px]',
       };
     });
-  }, [products]);
+  }, [highlights, products]);
 
   const activeSupermarkets = supermarkets.filter(s => s.IntegrationStatus === 'active');
   const hasEnoughSavings = confirmedOffers.length >= 2 || priceDrops.length >= 2;
@@ -349,9 +372,33 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
 
             <div className="lg:col-span-7">
-              {supermarkets.length === 0 ? (
+              {supermarketsError && supermarkets.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-white border border-[#103B2B]/15 space-y-3">
+                  <p className="text-sm font-semibold text-[#17201C]">Could not load supermarket feeds.</p>
+                  <p className="text-xs text-[#17201C]/65">{supermarketsError}</p>
+                  {onRetrySupermarkets && (
+                    <button
+                      type="button"
+                      onClick={onRetrySupermarkets}
+                      className="min-h-[44px] px-4 rounded-full bg-[#103B2B] text-[#F6F3E8] text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Retry</span>
+                    </button>
+                  )}
+                </div>
+              ) : supermarketsLoading && supermarkets.length === 0 ? (
+                <div className="divide-y divide-[#103B2B]/15 border-y border-[#103B2B]/15">
+                  {[1, 2, 3, 4, 5].map(i => (
+                    <div key={i} className="py-5 flex items-center justify-between animate-pulse">
+                      <div className="h-7 bg-[#103B2B]/10 rounded w-48" />
+                      <div className="h-6 bg-[#103B2B]/10 rounded-full w-20" />
+                    </div>
+                  ))}
+                </div>
+              ) : supermarkets.length === 0 ? (
                 <p className="text-sm text-[#17201C]/60 py-6 border-t border-[#103B2B]/15">
-                  Loading supported supermarkets…
+                  No supermarkets configured yet.
                 </p>
               ) : (
                 <div className="divide-y divide-[#103B2B]/15 border-y border-[#103B2B]/15">
@@ -448,7 +495,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     loading="lazy"
                     decoding="async"
                     className={`absolute inset-0 w-full h-full transition-transform duration-500 group-hover:scale-105 ${
-                      cat.isPackshot ? 'object-contain bg-white p-4' : 'object-cover'
+                      cat.isPackshot ? 'object-contain bg-[#F6F3E8] p-4' : 'object-cover'
                     }`}
                   />
                 ) : (
@@ -506,7 +553,22 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
 
             <div className="lg:col-span-8">
-              {isLoading ? (
+              {highlightsError && multiOffers.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-white border border-[#103B2B]/15 space-y-3">
+                  <p className="text-sm font-semibold text-[#17201C]">Could not load price comparisons.</p>
+                  <p className="text-xs text-[#17201C]/65">{highlightsError}</p>
+                  {onRetryHighlights && (
+                    <button
+                      type="button"
+                      onClick={onRetryHighlights}
+                      className="min-h-[44px] px-4 rounded-full bg-[#103B2B] text-[#F6F3E8] text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Retry</span>
+                    </button>
+                  )}
+                </div>
+              ) : dataLoading ? (
                 <ComparisonSkeleton />
               ) : multiOffers.length === 0 ? (
                 <EmptyState
@@ -688,7 +750,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 6. Section (Ivory #F6F3E8): Savings & Discovery (Hidden if insufficient verified data) */}
-      {!isLoading && hasEnoughSavings && (
+      {!dataLoading && hasEnoughSavings && (
         <section className="bg-[#F6F3E8] text-[#17201C] py-16 sm:py-24 border-b border-[#103B2B]/10">
           <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 space-y-10">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
