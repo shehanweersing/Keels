@@ -12,7 +12,7 @@ const isSecretKeyMistake = Boolean(
 
 if (isSecretKeyMistake) {
   console.error(
-    '[PriceWise LK] VITE_SUPABASE_ANON_KEY appears to be a secret key instead of the public anon/publishable key. Browser client disabled for security.'
+    '[LowMart LK] VITE_SUPABASE_ANON_KEY appears to be a secret key instead of the public anon/publishable key. Browser client disabled for security.'
   );
 }
 
@@ -20,12 +20,12 @@ export const supabase = (supabaseUrl && supabaseAnonKey && !isSecretKeyMistake &
   ? createClient(supabaseUrl, supabaseAnonKey)
   : null;
 
-const CATALOG_CACHE_KEY = 'pricewise_lk_catalog_cache_v2';
-const HOME_CACHE_KEY = 'pricewise_lk_home_highlights_v1';
-const OFFERS_CACHE_KEY = 'pricewise_lk_offers_v1';
-const COMPARE_CACHE_KEY = 'pricewise_lk_compare_v1';
-const DROPS_CACHE_KEY = 'pricewise_lk_drops_v1';
-const SUPERMARKETS_CACHE_KEY = 'pricewise_lk_supermarkets_v1';
+const CATALOG_CACHE_KEY = 'lowmart_lk_catalog_cache_v2';
+const HOME_CACHE_KEY = 'lowmart_lk_home_highlights_v1';
+const OFFERS_CACHE_KEY = 'lowmart_lk_offers_v1';
+const COMPARE_CACHE_KEY = 'lowmart_lk_compare_v1';
+const DROPS_CACHE_KEY = 'lowmart_lk_drops_v1';
+const SUPERMARKETS_CACHE_KEY = 'lowmart_lk_supermarkets_v1';
 const CACHE_TTL_MS = DEFAULT_MAX_AGE_MS; // 15 minutes aligned to collector schedule
 
 export interface HomepageHighlights {

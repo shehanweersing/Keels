@@ -101,14 +101,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => onNavigate('home')}
             className="flex items-center gap-2.5 text-left group min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EBC34B] rounded-full pr-2"
-            aria-label="PriceWise LK Home"
+            aria-label="LowMart LK Home"
           >
             <span className="w-10 h-10 rounded-full bg-[#F6F3E8] text-[#103B2B] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
               <ShoppingBag className="w-5 h-5" />
             </span>
             <span className="flex flex-col leading-none">
               <span className="font-display font-black text-xl sm:text-2xl tracking-wide text-[#F6F3E8] uppercase">
-                PriceWise <span className="text-[#EBC34B]">LK</span>
+                LowMart <span className="text-[#EBC34B]">LK</span>
               </span>
               <span className="text-[10px] font-medium tracking-[0.14em] uppercase text-[#F6F3E8]/70 hidden sm:block">
                 Price Comparison
@@ -221,7 +221,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <span className="font-display font-black text-xl uppercase tracking-wide">
-                  PriceWise <span className="text-[#EBC34B]">LK</span>
+                  LowMart <span className="text-[#EBC34B]">LK</span>
                 </span>
                 <button
                   ref={mobileCloseRef}

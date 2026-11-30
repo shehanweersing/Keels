@@ -18,7 +18,7 @@ export const Footer: React.FC<FooterProps> = ({ supermarkets = [], onNavigate })
                 <ShoppingBag className="w-4 h-4" />
               </div>
               <span className="font-display font-black uppercase text-xl tracking-wide text-[#F6F3E8]">
-                PriceWise <span className="text-[#EBC34B]">LK</span>
+                LowMart <span className="text-[#EBC34B]">LK</span>
               </span>
             </div>
             <p className="text-xs text-[#F6F3E8]/70 leading-relaxed">
@@ -95,7 +95,7 @@ export const Footer: React.FC<FooterProps> = ({ supermarkets = [], onNavigate })
         </div>
 
         <div className="mt-10 pt-6 border-t border-[#F6F3E8]/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#F6F3E8]/60">
-          <p>© {new Date().getFullYear()} PriceWise LK. Product trademarks belong to their respective owners.</p>
+          <p>© {new Date().getFullYear()} LowMart LK. Product trademarks belong to their respective owners.</p>
           <p>Sri Lanka</p>
         </div>
       </div>

@@ -716,7 +716,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 Check everyday grocery prices across Sri Lanka&apos;s leading supermarkets before you leave home.
               </p>
               <p className="text-xs text-[#F6F3E8]/60 leading-relaxed max-w-md">
-                PriceWise LK is independent — supermarket names are shown for comparison only, with no partnership or endorsement implied.
+                LowMart LK is independent — supermarket names are shown for comparison only, with no partnership or endorsement implied.
               </p>
             </div>
 

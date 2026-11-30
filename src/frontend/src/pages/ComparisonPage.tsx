@@ -172,7 +172,7 @@ export const ComparisonPage: React.FC<ComparisonPageProps> = ({
         ) : displayProducts.length === 0 ? (
           <EmptyState
             title="No Cross-Supermarket Comparisons Found"
-            description="PriceWise LK strictly compares only verified identical products with matching brands and pack sizes across at least two supermarkets."
+            description="LowMart LK strictly compares only verified identical products with matching brands and pack sizes across at least two supermarkets."
             onRefresh={() => {
               setFilterQuery('');
               setSelectedCategory('all');

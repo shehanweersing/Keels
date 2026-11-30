@@ -122,7 +122,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({
       ) : discountedProducts.length === 0 ? (
         <EmptyState
           title="No Confirmed Discounts Recorded in Latest Run"
-          description="PriceWise LK strictly displays discounts only when a supermarket explicitly reports both an original price and a lower promotional price. No active confirmed markdowns were found for the current filter."
+          description="LowMart LK strictly displays discounts only when a supermarket explicitly reports both an original price and a lower promotional price. No active confirmed markdowns were found for the current filter."
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">

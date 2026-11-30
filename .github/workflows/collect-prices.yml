@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   collect:
-    name: Run PriceWise LK Collector
+    name: Run LowMart LK Collector
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

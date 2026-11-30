@@ -1,8 +1,8 @@
-# PriceWise LK
+# LowMart LK
 
-PriceWise LK is a supermarket price comparison platform for Sri Lankan consumers. It collects publicly listed shelf prices, pack sizes, and availability from major Sri Lankan supermarket websites and presents side-by-side comparisons in LKR (`Rs.`) so shoppers can check prices before visiting a store.
+LowMart LK is a supermarket price comparison platform for Sri Lankan consumers. It collects publicly listed shelf prices, pack sizes, and availability from major Sri Lankan supermarket websites and presents side-by-side comparisons in LKR (`Rs.`) so shoppers can check prices before visiting a store.
 
-PriceWise LK is a price-intelligence tool, not a grocery delivery or e-commerce service.
+LowMart LK is a price-intelligence tool, not a grocery delivery or e-commerce service.
 
 ---
 
@@ -42,7 +42,7 @@ PriceWise LK is a price-intelligence tool, not a grocery delivery or e-commerce 
 - **Glomark** (`glomark`) — Public department JSON endpoint (`/ajax_products_by_department`)
 - **SPAR Supermarket** (`spar`) — Public Shopify catalog (`/products.json`)
 
-Supermarket names are used strictly for price comparison. PriceWise LK has no affiliation, partnership, or endorsement from any listed retailer.
+Supermarket names are used strictly for price comparison. LowMart LK has no affiliation, partnership, or endorsement from any listed retailer.
 
 ---
 

@@ -52,7 +52,7 @@ public class Program
         var logger = serviceProvider.GetRequiredService<ILogger<Program>>();
 
         logger.LogInformation("=================================================");
-        logger.LogInformation("PriceWise LK — Supermarket Price Collector v1.0");
+        logger.LogInformation("LowMart LK — Supermarket Price Collector v1.0");
         logger.LogInformation("Strict Real Data Mode: ACTIVE");
         logger.LogInformation("=================================================");
 
@@ -179,7 +179,7 @@ public class Program
         }
 
         logger.LogInformation("=================================================");
-        logger.LogInformation("PriceWise LK Collector run completed.");
+        logger.LogInformation("LowMart LK Collector run completed.");
         logger.LogInformation("=================================================");
 
         return overallExitCode;
