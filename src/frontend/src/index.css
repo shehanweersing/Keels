@@ -3,7 +3,10 @@
 @tailwind utilities;
 
 @layer base {
-  html {
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
     scroll-behavior: smooth;
   }
 
@@ -67,6 +70,10 @@
 
 .hero-basket-enter {
   animation: heroBasketSettle 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reveal-section {
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
