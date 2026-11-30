@@ -139,117 +139,155 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="space-y-14 pb-12">
-      {/* 1. Premium Editorial Split Hero — Renders Immediately (0ms blocking) */}
-      <section className="relative overflow-hidden rounded-[28px] bg-[#12372A] text-white shadow-xl border border-[#1E4D3B]">
-        <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 p-6 sm:p-10 lg:p-12">
-          {/* Left Column: Sinhala & English Copy + Functional Search */}
-          <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-[#FACC15] text-xs font-semibold tracking-wide">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>Sri Lanka Supermarket Price Comparison</span>
-            </div>
+      {/* 1. Editorial Hero — Forest #103B2B + Emerald Radial Light + Wooden Tabletop + Transparent Basket Cutout */}
+      <section className="relative w-full min-h-[100svh] md:h-[100svh] md:min-h-[680px] md:max-h-[960px] bg-[#103B2B] text-[#F6F3E8] overflow-hidden flex flex-col justify-between pt-20 md:pt-24">
+        {/* Layer 1: Soft Emerald Radial Light & Subtle Grain */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 48%, rgba(24, 92, 61, 0.92) 0%, rgba(16, 59, 43, 0.45) 45%, rgba(16, 59, 43, 0) 75%)',
+          }}
+        />
+        <div aria-hidden="true" className="hero-grain pointer-events-none absolute inset-0 opacity-60" />
 
-            <div className="space-y-3">
-              <h1 className="font-sinhala text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-tight leading-[1.2] text-white">
-                එකම බඩු.{' '}
-                <span className="text-[#FACC15]">හොඳම මිල හොයාගන්න.</span>
-              </h1>
-              <p className="text-base sm:text-lg text-emerald-100/90 max-w-xl leading-relaxed">
-                Compare grocery prices across Sri Lanka&apos;s supermarkets before you shop.
+        {/* Layer 2: Wooden Tabletop across bottom ~22% on Desktop (and bottom band on Mobile) */}
+        <div
+          aria-hidden="true"
+          className="hero-tabletop pointer-events-none absolute inset-x-0 bottom-0 h-[34%] md:h-[22%] z-0"
+        />
+
+        {/* Desktop & Tablet Composition (md+) */}
+        <div className="relative z-10 flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-6 lg:px-10 hidden md:flex flex-col justify-between pb-7 lg:pb-9">
+          {/* Upper Half: Centered Eyebrow & Giant Selectable H1 */}
+          <div className="text-center pt-2 lg:pt-4 hero-headline-enter select-text relative z-10">
+            <p className="text-xs lg:text-[13px] font-semibold uppercase tracking-[0.26em] text-[#F6F3E8]/75 mb-2">
+              Sri Lanka&apos;s Smarter Way To Shop
+            </p>
+            <h1 className="font-display font-black uppercase text-[#F6F3E8] tracking-[-0.015em] leading-[0.86] text-[clamp(4.75rem,11.2vw,9.75rem)] drop-shadow-[0_6px_24px_rgba(0,0,0,0.28)]">
+              <span className="block">Shop Smart.</span>
+              <span className="block">Save More.</span>
+            </h1>
+          </div>
+
+          {/* Lower Half: Basket Centered + 2 Small Labels + Lower-Left Copy + Lower-Right CTAs */}
+          <div className="relative flex-1 flex items-end justify-between gap-6 mt-[-5.5rem] lg:mt-[-7.5rem]">
+            {/* Lower-Left Description */}
+            <div className="relative z-30 max-w-[290px] lg:max-w-[330px] pb-1">
+              <p className="text-sm lg:text-[15px] font-medium text-[#F6F3E8]/90 leading-relaxed drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]">
+                Compare supermarket prices, discover better deals, and make every rupee count.
               </p>
             </div>
 
-            {/* Functional Search + Compare Prices CTA */}
-            <div className="space-y-3 max-w-2xl">
-              <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2.5">
-                <div className="relative flex-1">
-                  <input
-                    type="text"
-                    value={inputQuery}
-                    onChange={(e) => setInputQuery(e.target.value)}
-                    placeholder="Search products (e.g. Anchor, Basmati, Dilmah, Munchee)..."
-                    aria-label="Search supermarket products"
-                    className="w-full pl-11 pr-4 py-3.5 rounded-xl bg-white text-slate-900 placeholder-slate-400 font-medium text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-[#FACC15]"
-                  />
-                  <Search className="w-4 h-4 text-slate-400 absolute left-4 top-4 pointer-events-none" />
-                </div>
-                <button
-                  type="submit"
-                  className="px-6 py-3.5 rounded-xl bg-[#FACC15] hover:bg-[#EAB308] text-[#12372A] font-bold text-sm transition shadow-sm shrink-0"
-                >
-                  Search Prices
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('compare')}
-                  className="px-5 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-semibold text-sm transition shrink-0 flex items-center justify-center gap-1.5"
-                >
-                  <Scale className="w-4 h-4 text-[#FACC15]" />
-                  <span>Compare Prices</span>
-                </button>
-              </form>
-
-              {/* Quick Search Chips */}
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-emerald-200/80">Popular:</span>
-                {['Milk', 'Rice', 'Tea', 'Biscuit', 'Chicken', 'Soap'].map(tag => (
-                  <button
-                    key={tag}
-                    onClick={() => onSearch(tag)}
-                    className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-emerald-50 border border-white/10 transition"
-                  >
-                    {tag}
-                  </button>
-                ))}
+            {/* Center: Transparent Basket Cutout + Contact Shadow + 2 Optional Labels */}
+            <div className="relative z-20 flex flex-col items-center justify-end mx-auto pointer-events-none hero-basket-enter">
+              {/* Left Floating Label */}
+              <div className="hidden lg:inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#0C2D21]/80 backdrop-blur-sm border border-[#F6F3E8]/20 text-xs font-semibold text-[#F6F3E8] shadow-lg absolute -left-36 bottom-[46%]">
+                <span className="w-2 h-2 rounded-full bg-[#EBC34B]" />
+                <span>Compare Supermarket Prices</span>
               </div>
-            </div>
 
-            {/* Honest Observation Timestamp & Real Coverage Strip */}
-            <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-emerald-100/80 border-t border-white/10">
-              <span className="flex items-center gap-1.5">
-                <Store className="w-3.5 h-3.5 text-[#FACC15]" />
-                <span>
-                  {supermarkets.length > 0
-                    ? `${activeStoresCount} of ${supermarkets.length} supermarket feeds active`
-                    : 'Cargills • Arpico • Keells • Glomark • SPAR'}
-                </span>
-              </span>
-              {lastUpdated && (
-                <span className="flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#FACC15]" />
-                  <span>Last observed: {formatObservedDate(lastUpdated)}</span>
-                </span>
-              )}
-              {isHydratingFull && (
-                <span className="text-[#FACC15]/90">Syncing full catalog…</span>
-              )}
-            </div>
-          </div>
+              {/* Right Floating Label */}
+              <div className="hidden lg:inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#0C2D21]/80 backdrop-blur-sm border border-[#F6F3E8]/20 text-xs font-semibold text-[#F6F3E8] shadow-lg absolute -right-32 bottom-[30%]">
+                <span className="w-2 h-2 rounded-full bg-[#EBC34B]" />
+                <span>Make Every Rupee Count</span>
+              </div>
 
-          {/* Right Column: Authentic Sri Lankan Grocery Visual (Explicit Dimensions -> 0 CLS) */}
-          <div className="lg:col-span-5">
-            <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-[#1B4938] shadow-2xl aspect-[4/3]">
-              <img
-                src="/images/hero-groceries.jpg"
-                alt="Fresh Sri Lankan groceries including tropical fruits, leafy greens, milk, and rice"
-                width={800}
-                height={600}
-                fetchPriority="high"
-                decoding="async"
-                className="w-full h-full object-cover"
+              {/* Natural Contact Shadow on Tabletop */}
+              <div
+                aria-hidden="true"
+                className="absolute -bottom-2 w-[78%] h-8 rounded-[100%] bg-black/70 blur-lg"
               />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#12372A]/95 via-[#12372A]/60 to-transparent p-4">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-white">Verified Shelf Observations</span>
-                  <span className="px-2.5 py-1 rounded-full bg-[#FACC15] text-[#12372A] font-bold tabular-nums">
-                    {isLoading ? 'Loading…' : `${products.length.toLocaleString()} Products`}
-                  </span>
-                </div>
-              </div>
+
+              <picture className="relative z-10 block">
+                <source media="(min-width: 768px)" srcSet="/images/hero-basket-desktop.webp" type="image/webp" />
+                <img
+                  src="/images/hero-basket-mobile.webp"
+                  alt="Woven Sri Lankan grocery basket filled with rice, coconut, red onions, green chillies, tomatoes, carrots, leafy greens, and red dhal"
+                  width={796}
+                  height={830}
+                  fetchPriority="high"
+                  decoding="async"
+                  className="w-[330px] lg:w-[410px] xl:w-[450px] h-auto object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)]"
+                />
+              </picture>
+            </div>
+
+            {/* Lower-Right Primary & Secondary CTAs */}
+            <div className="relative z-30 flex flex-col items-end gap-2.5 shrink-0 pb-1">
+              <button
+                type="button"
+                onClick={() => onNavigate('compare')}
+                className="min-h-[48px] px-6 lg:px-7 rounded-full bg-[#EBC34B] hover:bg-[#dfb537] text-[#17201C] font-bold text-sm lg:text-[15px] shadow-[0_10px_24px_rgba(0,0,0,0.35)] transition inline-flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F3E8]"
+              >
+                <span>Start Comparing Prices</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('search', { category: 'all', query: '' })}
+                className="min-h-[44px] px-5 rounded-full bg-[#0C2D21]/75 hover:bg-[#185C3D] text-[#F6F3E8] border border-[#F6F3E8]/25 font-semibold text-xs lg:text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EBC34B]"
+              >
+                Explore Today&apos;s Prices
+              </button>
             </div>
           </div>
         </div>
+
+        {/* Mobile Recomposed Hero (< md) — Primary CTA visible above fold on 390x844 */}
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-between px-4 pb-6 pt-1 md:hidden text-center">
+          <div className="hero-headline-enter">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#F6F3E8]/75 mb-1.5">
+              Sri Lanka&apos;s Smarter Way To Shop
+            </p>
+            <h1 className="font-display font-black uppercase text-[#F6F3E8] tracking-[-0.015em] leading-[0.88] text-[56px] sm:text-[68px]">
+              <span className="block">Shop Smart.</span>
+              <span className="block">Save More.</span>
+            </h1>
+          </div>
+
+          {/* Basket slightly overlapping bottom of SAVE MORE. */}
+          <div className="relative -mt-6 mb-2 flex justify-center hero-basket-enter">
+            <div
+              aria-hidden="true"
+              className="absolute -bottom-1.5 w-[75%] h-6 rounded-[100%] bg-black/65 blur-md"
+            />
+            <img
+              src="/images/hero-basket-mobile.webp"
+              alt="Woven Sri Lankan grocery basket filled with rice, coconut, red onions, green chillies, tomatoes, carrots, leafy greens, and red dhal"
+              width={560}
+              height={584}
+              fetchPriority="high"
+              decoding="async"
+              className="relative z-10 w-[240px] sm:w-[270px] h-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.45)]"
+            />
+          </div>
+
+          <div className="w-full max-w-sm space-y-3 relative z-20">
+            <p className="text-[13px] font-medium text-[#F6F3E8]/90 leading-snug">
+              Compare supermarket prices, discover better deals, and make every rupee count.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate('compare')}
+              className="w-full min-h-[48px] px-6 rounded-full bg-[#EBC34B] hover:bg-[#dfb537] text-[#17201C] font-bold text-sm shadow-lg transition inline-flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F3E8]"
+            >
+              <span>Start Comparing Prices</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('search', { category: 'all', query: '' })}
+              className="w-full min-h-[44px] px-5 rounded-full bg-[#0C2D21]/80 hover:bg-[#185C3D] text-[#F6F3E8] border border-[#F6F3E8]/25 font-semibold text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EBC34B]"
+            >
+              Explore Today&apos;s Prices
+            </button>
+          </div>
+        </div>
       </section>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
 
       {/* 2. Product Category Navigation */}
       <section className="space-y-5">
@@ -400,7 +438,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 5. How PriceWise LK Works */}
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-10 shadow-sm">
+      <section id="about" className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-10 shadow-sm">
         <div className="max-w-2xl mb-8">
           <span className="text-xs font-bold uppercase tracking-wider text-[#163F30]">
             Simple &amp; Transparent
@@ -554,7 +592,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 8. Supermarket Source Verification Status */}
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-sm">
+      <section id="supermarkets" className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-sm">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 pb-4 border-b border-slate-100">
           <div>
             <h3 className="font-display text-base font-bold text-slate-900 flex items-center gap-2">
@@ -588,6 +626,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           ))}
         </div>
       </section>
+      </div>
     </div>
   );
 };

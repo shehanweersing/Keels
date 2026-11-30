@@ -113,7 +113,15 @@ export const App: React.FC = () => {
       setSelectedCategory('all');
     }
     setCurrentPage(page);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (params?.section) {
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          document.getElementById(params.section)?.scrollIntoView({ behavior: 'smooth' });
+        }, 60);
+      });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleSelectProduct = (product: VerifiedProduct) => {
@@ -133,15 +141,15 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-slate-900">
+    <div className="min-h-screen flex flex-col bg-[#F6F3E8] text-[#17201C] overflow-x-hidden">
       <Navbar
         currentPage={currentPage}
         onNavigate={handleNavigate}
-        freshnessTimestamp={lastUpdated}
+        onSearch={handleSearchFromHome}
         shoppingListCount={shoppingList.totalCount}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
+      <main className={currentPage === 'home' ? 'flex-1 w-full' : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8'}>
         {loadError && products.length === 0 ? (
           <div className="bg-white rounded-3xl border border-rose-200 p-8 max-w-lg mx-auto my-12 text-center space-y-4 shadow-sm">
             <AlertTriangle className="w-10 h-10 text-rose-500 mx-auto" />

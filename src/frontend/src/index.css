@@ -3,22 +3,70 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    font-family: 'Inter', 'Noto Sans Sinhala', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    font-family: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #F6F3E8;
+    color: #17201C;
   }
 
-  h1, h2, h3, h4, .font-display {
-    font-family: 'Plus Jakarta Sans', 'Noto Sans Sinhala', 'Inter', system-ui, sans-serif;
-  }
-
-  .font-sinhala {
-    font-family: 'Noto Sans Sinhala', 'Plus Jakarta Sans', system-ui, sans-serif;
+  h1, h2, h3, .font-display {
+    font-family: 'Barlow Condensed', system-ui, sans-serif;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Subtle organic grain overlay for hero depth */
+.hero-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+}
+
+/* Realistic dark Sri Lankan teak tabletop surface */
+.hero-tabletop {
+  background:
+    linear-gradient(180deg, rgba(255, 232, 185, 0.16) 0px, rgba(255, 232, 185, 0.04) 2px, rgba(0, 0, 0, 0.25) 14px, rgba(0, 0, 0, 0.55) 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 2px,
+      transparent 2px,
+      transparent 16px
+    ),
+    linear-gradient(90deg, #2B1A10 0%, #3E2617 28%, #4A2E1C 52%, #392214 78%, #25160D 100%);
+  box-shadow: inset 0 1px 0 rgba(235, 195, 75, 0.18), 0 -18px 40px rgba(6, 20, 14, 0.45);
+}
+
+/* Hero entrance: transform-only, never starts at opacity 0 so FMP/LCP are never delayed */
+@keyframes heroHeadlineSettle {
+  from {
+    transform: translateY(10px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes heroBasketSettle {
+  from {
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.hero-headline-enter {
+  animation: heroHeadlineSettle 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-basket-enter {
+  animation: heroBasketSettle 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
