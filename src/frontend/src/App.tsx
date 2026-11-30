@@ -1,24 +1,29 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { VerifiedProduct, Supermarket, CollectorRun } from './types';
 import {
   getCachedCatalog,
+  getCachedHomepageHighlights,
+  fetchHomepageHighlights,
   fetchVerifiedCatalogFast,
   fetchVerifiedCatalog,
   fetchSupermarkets,
   fetchCollectorRuns,
+  type HomepageHighlights,
 } from './lib/supabase';
 import { useShoppingList } from './hooks/useShoppingList';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
-import { SearchPage } from './pages/SearchPage';
-import { ComparisonPage } from './pages/ComparisonPage';
-import { DetailsPage } from './pages/DetailsPage';
-import { OffersPage } from './pages/OffersPage';
-import { PriceDropsPage } from './pages/PriceDropsPage';
-import { ShoppingListPage } from './pages/ShoppingListPage';
-import { StatusPage } from './pages/StatusPage';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+
+// Code-split secondary routes so homepage initial JS bundle stays lean
+const SearchPage = lazy(() => import('./pages/SearchPage').then(m => ({ default: m.SearchPage })));
+const ComparisonPage = lazy(() => import('./pages/ComparisonPage').then(m => ({ default: m.ComparisonPage })));
+const DetailsPage = lazy(() => import('./pages/DetailsPage').then(m => ({ default: m.DetailsPage })));
+const OffersPage = lazy(() => import('./pages/OffersPage').then(m => ({ default: m.OffersPage })));
+const PriceDropsPage = lazy(() => import('./pages/PriceDropsPage').then(m => ({ default: m.PriceDropsPage })));
+const ShoppingListPage = lazy(() => import('./pages/ShoppingListPage').then(m => ({ default: m.ShoppingListPage })));
+const StatusPage = lazy(() => import('./pages/StatusPage').then(m => ({ default: m.StatusPage })));
 
 function extractLatestTimestamp(catalog: VerifiedProduct[]): string | null {
   let latestIso: string | null = null;
@@ -35,6 +40,13 @@ function extractLatestTimestamp(catalog: VerifiedProduct[]): string | null {
   return latestIso;
 }
 
+const PageLoader: React.FC = () => (
+  <div className="py-16 flex flex-col items-center justify-center text-sm text-[#17201C]/70 space-y-3">
+    <div className="w-8 h-8 rounded-full border-2 border-[#103B2B] border-t-transparent animate-spin" />
+    <span>Loading view…</span>
+  </div>
+);
+
 export const App: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<string>('home');
   const [previousPage, setPreviousPage] = useState<string>('search');
@@ -43,65 +55,140 @@ export const App: React.FC = () => {
   const [selectedProduct, setSelectedProduct] = useState<VerifiedProduct | null>(null);
 
   const initialCached = getCachedCatalog();
+  const initialHighlights = getCachedHomepageHighlights();
+
   const [products, setProducts] = useState<VerifiedProduct[]>(initialCached ?? []);
+  const [highlights, setHighlights] = useState<HomepageHighlights | null>(initialHighlights);
+  const [highlightsLoading, setHighlightsLoading] = useState<boolean>(!initialHighlights && !initialCached);
+  const [highlightsError, setHighlightsError] = useState<string | null>(null);
+
   const [supermarkets, setSupermarkets] = useState<Supermarket[]>([]);
+  const [supermarketsLoading, setSupermarketsLoading] = useState<boolean>(true);
+  const [supermarketsError, setSupermarketsError] = useState<string | null>(null);
+
   const [collectorRuns, setCollectorRuns] = useState<CollectorRun[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState<boolean>(!initialCached);
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
   const [isHydratingFull, setIsHydratingFull] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(
-    initialCached ? extractLatestTimestamp(initialCached) : null
+    initialHighlights?.latestObservedAt ?? (initialCached ? extractLatestTimestamp(initialCached) : null)
   );
+
+  const catalogReqSeq = useRef(0);
+  const highlightsAbortRef = useRef<AbortController | null>(null);
+  const fullCatalogLoadedRef = useRef<boolean>(Boolean(initialCached && initialCached.length > 0));
 
   const shoppingList = useShoppingList();
 
-  const loadData = async (forceRefresh = false) => {
+  const loadSupermarkets = useCallback(async () => {
+    setSupermarketsLoading(true);
+    setSupermarketsError(null);
+    try {
+      const list = await fetchSupermarkets();
+      setSupermarkets(list);
+    } catch (err: any) {
+      setSupermarketsError(err?.message || 'Unable to load supermarket status.');
+    } finally {
+      setSupermarketsLoading(false);
+    }
+  }, []);
+
+  const loadHighlights = useCallback(async (force = false) => {
+    highlightsAbortRef.current?.abort();
+    const controller = new AbortController();
+    highlightsAbortRef.current = controller;
+
+    if (!force) {
+      const cached = getCachedHomepageHighlights();
+      if (cached) {
+        setHighlights(cached);
+        setLastUpdated(cached.latestObservedAt);
+        setHighlightsLoading(false);
+        return;
+      }
+    }
+
+    setHighlightsLoading(true);
+    setHighlightsError(null);
+    try {
+      const res = await fetchHomepageHighlights(controller.signal);
+      if (controller.signal.aborted) return;
+      setHighlights(res);
+      if (res.latestObservedAt) {
+        setLastUpdated(res.latestObservedAt);
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+      setHighlightsError(err?.message || 'Unable to load verified comparisons from Supabase.');
+    } finally {
+      if (!controller.signal.aborted) {
+        setHighlightsLoading(false);
+      }
+    }
+  }, []);
+
+  const loadFullCatalog = useCallback(async (forceRefresh = false) => {
+    if (!forceRefresh && fullCatalogLoadedRef.current) return;
+
+    const seq = ++catalogReqSeq.current;
     setLoadError(null);
+
     const cached = !forceRefresh ? getCachedCatalog() : null;
     if (cached && cached.length > 0) {
       setProducts(cached);
       setLastUpdated(extractLatestTimestamp(cached));
       setCatalogLoading(false);
-    } else {
-      setCatalogLoading(true);
+      fullCatalogLoadedRef.current = true;
+      return;
     }
 
-    // Load supermarket statuses & collector runs independently without blocking UI
-    fetchSupermarkets().then(setSupermarkets).catch(() => {});
-    fetchCollectorRuns().then(setCollectorRuns).catch(() => {});
-
+    setCatalogLoading(true);
     try {
-      // Stage 1: Fast 250-item initial hydration if no cache
-      if (!cached || cached.length === 0) {
-        const fastCatalog = await fetchVerifiedCatalogFast();
-        if (fastCatalog.length > 0) {
-          setProducts(fastCatalog);
-          setLastUpdated(extractLatestTimestamp(fastCatalog));
-          setCatalogLoading(false);
-        }
+      const fastCatalog = await fetchVerifiedCatalogFast();
+      if (seq !== catalogReqSeq.current) return;
+      if (fastCatalog.length > 0) {
+        setProducts(fastCatalog);
+        setLastUpdated(extractLatestTimestamp(fastCatalog));
+        setCatalogLoading(false);
       }
 
-      // Stage 2: Full catalog hydration in background
       setIsHydratingFull(true);
       const fullCatalog = await fetchVerifiedCatalog();
+      if (seq !== catalogReqSeq.current) return;
       if (fullCatalog.length > 0) {
         setProducts(fullCatalog);
         setLastUpdated(extractLatestTimestamp(fullCatalog));
+        fullCatalogLoadedRef.current = true;
       }
     } catch (err: any) {
-      console.error('Failed to load application data:', err);
-      if (products.length === 0) {
-        setLoadError(err?.message || 'Unable to load verified catalog data from Supabase.');
-      }
+      if (seq !== catalogReqSeq.current) return;
+      setLoadError(err?.message || 'Unable to load verified catalog data from Supabase.');
     } finally {
-      setCatalogLoading(false);
-      setIsHydratingFull(false);
+      if (seq === catalogReqSeq.current) {
+        setCatalogLoading(false);
+        setIsHydratingFull(false);
+      }
     }
-  };
-
-  useEffect(() => {
-    loadData(false);
   }, []);
+
+  // Initial mount: only fetch lightweight supermarkets + homepage highlights (not full 3,368-row catalog)
+  useEffect(() => {
+    loadSupermarkets();
+    loadHighlights(false);
+    return () => {
+      highlightsAbortRef.current?.abort();
+    };
+  }, [loadSupermarkets, loadHighlights]);
+
+  // Lazy-load full catalog or collector runs when entering secondary routes
+  useEffect(() => {
+    if (currentPage === 'status' && collectorRuns.length === 0) {
+      fetchCollectorRuns().then(setCollectorRuns).catch(() => {});
+    }
+    if (currentPage !== 'home' && currentPage !== 'status') {
+      loadFullCatalog(false);
+    }
+  }, [currentPage, collectorRuns.length, loadFullCatalog]);
 
   const handleNavigate = (page: string, params?: any) => {
     if (params?.query !== undefined) {
@@ -149,15 +236,16 @@ export const App: React.FC = () => {
         shoppingListCount={shoppingList.totalCount}
       />
 
-      <main className={currentPage === 'home' ? 'flex-1 w-full' : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8'}>
-        {loadError && products.length === 0 ? (
+      <main className={currentPage === 'home' ? 'flex-1 w-full' : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-12'}>
+        {currentPage !== 'home' && loadError && products.length === 0 ? (
           <div className="bg-white rounded-3xl border border-rose-200 p-8 max-w-lg mx-auto my-12 text-center space-y-4 shadow-sm">
             <AlertTriangle className="w-10 h-10 text-rose-500 mx-auto" />
             <h3 className="font-display font-bold text-lg text-slate-900">Could Not Load Catalog</h3>
             <p className="text-xs text-slate-600">{loadError}</p>
             <button
-              onClick={() => loadData(true)}
-              className="px-4 py-2 rounded-xl bg-[#163F30] hover:bg-[#12372A] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              type="button"
+              onClick={() => loadFullCatalog(true)}
+              className="min-h-[44px] px-5 py-2 rounded-full bg-[#103B2B] hover:bg-[#185C3D] text-[#F6F3E8] text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Retry</span>
@@ -168,7 +256,14 @@ export const App: React.FC = () => {
             {currentPage === 'home' && (
               <HomePage
                 products={products}
+                highlights={highlights}
+                highlightsLoading={highlightsLoading}
+                highlightsError={highlightsError}
+                onRetryHighlights={() => loadHighlights(true)}
                 supermarkets={supermarkets}
+                supermarketsLoading={supermarketsLoading}
+                supermarketsError={supermarketsError}
+                onRetrySupermarkets={loadSupermarkets}
                 lastUpdated={lastUpdated}
                 isLoading={catalogLoading}
                 isHydratingFull={isHydratingFull}
@@ -180,75 +275,80 @@ export const App: React.FC = () => {
               />
             )}
 
-            {currentPage === 'search' && (
-              <SearchPage
-                products={products}
-                supermarkets={supermarkets}
-                initialQuery={searchQuery}
-                initialCategory={selectedCategory}
-                onSelectProduct={handleSelectProduct}
-                onAddToList={shoppingList.addItem}
-                isInList={shoppingList.isInList}
-              />
-            )}
+            <Suspense fallback={<PageLoader />}>
+              {currentPage === 'search' && (
+                <SearchPage
+                  products={products}
+                  supermarkets={supermarkets}
+                  initialQuery={searchQuery}
+                  initialCategory={selectedCategory}
+                  onSelectProduct={handleSelectProduct}
+                  onAddToList={shoppingList.addItem}
+                  isInList={shoppingList.isInList}
+                />
+              )}
 
-            {currentPage === 'compare' && (
-              <ComparisonPage
-                products={products}
-                supermarkets={supermarkets}
-                onSelectProduct={handleSelectProduct}
-                onAddToList={shoppingList.addItem}
-                isInList={shoppingList.isInList}
-              />
-            )}
+              {currentPage === 'compare' && (
+                <ComparisonPage
+                  products={products}
+                  supermarkets={supermarkets}
+                  onSelectProduct={handleSelectProduct}
+                  onAddToList={shoppingList.addItem}
+                  isInList={shoppingList.isInList}
+                />
+              )}
 
-            {currentPage === 'offers' && (
-              <OffersPage
-                products={products}
-                onSelectProduct={handleSelectProduct}
-                onAddToList={shoppingList.addItem}
-                isInList={shoppingList.isInList}
-              />
-            )}
+              {currentPage === 'offers' && (
+                <OffersPage
+                  products={products}
+                  onSelectProduct={handleSelectProduct}
+                  onAddToList={shoppingList.addItem}
+                  isInList={shoppingList.isInList}
+                />
+              )}
 
-            {currentPage === 'drops' && (
-              <PriceDropsPage
-                products={products}
-                onSelectProduct={handleSelectProduct}
-                onAddToList={shoppingList.addItem}
-                isInList={shoppingList.isInList}
-              />
-            )}
+              {currentPage === 'drops' && (
+                <PriceDropsPage
+                  products={products}
+                  onSelectProduct={handleSelectProduct}
+                  onAddToList={shoppingList.addItem}
+                  isInList={shoppingList.isInList}
+                />
+              )}
 
-            {currentPage === 'list' && (
-              <ShoppingListPage
-                products={products}
-                supermarkets={supermarkets}
-                listItems={shoppingList.items}
-                onAddItem={shoppingList.addItem}
-                onUpdateQuantity={shoppingList.updateQuantity}
-                onRemoveItem={shoppingList.removeItem}
-                onClearList={shoppingList.clearList}
-                onSelectProduct={handleSelectProduct}
-              />
-            )}
+              {currentPage === 'list' && (
+                <ShoppingListPage
+                  products={products}
+                  supermarkets={supermarkets}
+                  listItems={shoppingList.items}
+                  onAddItem={shoppingList.addItem}
+                  onUpdateQuantity={shoppingList.updateQuantity}
+                  onRemoveItem={shoppingList.removeItem}
+                  onClearList={shoppingList.clearList}
+                  onSelectProduct={handleSelectProduct}
+                />
+              )}
 
-            {currentPage === 'details' && selectedProduct && (
-              <DetailsPage
-                product={selectedProduct}
-                onBack={() => handleNavigate(previousPage, { preserveCategory: true })}
-                onAddToList={shoppingList.addItem}
-                inList={shoppingList.isInList(selectedProduct.Id)}
-              />
-            )}
+              {currentPage === 'details' && selectedProduct && (
+                <DetailsPage
+                  product={selectedProduct}
+                  onBack={() => handleNavigate(previousPage, { preserveCategory: true })}
+                  onAddToList={shoppingList.addItem}
+                  inList={shoppingList.isInList(selectedProduct.Id)}
+                />
+              )}
 
-            {currentPage === 'status' && (
-              <StatusPage
-                supermarkets={supermarkets}
-                collectorRuns={collectorRuns}
-                onRefresh={() => loadData(true)}
-              />
-            )}
+              {currentPage === 'status' && (
+                <StatusPage
+                  supermarkets={supermarkets}
+                  collectorRuns={collectorRuns}
+                  onRefresh={() => {
+                    loadSupermarkets();
+                    fetchCollectorRuns().then(setCollectorRuns).catch(() => {});
+                  }}
+                />
+              )}
+            </Suspense>
           </>
         )}
       </main>
