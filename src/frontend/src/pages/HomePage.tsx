@@ -3,8 +3,6 @@ import { STANDARD_CATEGORIES, type VerifiedProduct, type Supermarket } from '../
 import { EmptyState } from '../components/EmptyState';
 import {
   formatPrice,
-  formatObservedDate,
-  isStaleObservation,
   getBestConfirmedDiscount,
   getBestPriceDrop,
   getPrimaryImage,
@@ -16,7 +14,6 @@ import {
   ShoppingBag,
   Plus,
   Check,
-  Clock,
   RefreshCw,
 } from 'lucide-react';
 
@@ -418,9 +415,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <DealsSkeleton />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {topDealsToday.map(item => {
-                  const stale = isStaleObservation(item.observedAt, 48);
-                  return (
+                {topDealsToday.map(item => (
                     <button
                       key={item.id}
                       type="button"
@@ -463,24 +458,18 @@ export const HomePage: React.FC<HomePageProps> = ({
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-[#103B2B]/10 flex items-baseline justify-between gap-3">
-                        <div className="flex items-baseline gap-2.5">
-                          <span className="font-display font-black text-2xl text-[#103B2B] tabular-nums">
-                            {formatPrice(item.current)}
-                          </span>
-                          {item.previous > item.current && (
-                            <span className="text-xs text-[#17201C]/45 line-through tabular-nums">
-                              {formatPrice(item.previous)}
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] text-[#17201C]/60">
-                          {stale ? 'Checked earlier' : formatObservedDate(item.observedAt)}
+                      <div className="pt-3 border-t border-[#103B2B]/10 flex items-baseline gap-2.5">
+                        <span className="font-display font-black text-2xl text-[#103B2B] tabular-nums">
+                          {formatPrice(item.current)}
                         </span>
+                        {item.previous > item.current && (
+                          <span className="text-xs text-[#17201C]/45 line-through tabular-nums">
+                            {formatPrice(item.previous)}
+                          </span>
+                        )}
                       </div>
                     </button>
-                  );
-                })}
+                ))}
               </div>
             )}
           </div>
@@ -669,7 +658,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                           {product.Offers.map(offer => {
                             const unavailable = offer.AvailabilityStatus === 'out_of_stock' || offer.CurrentPrice <= 0;
                             const isLowest = !unavailable && minAvailable !== null && offer.CurrentPrice === minAvailable;
-                            const stale = isStaleObservation(offer.LastObservedAt, 48);
 
                             return (
                               <div
@@ -698,19 +686,6 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                                 <div className="font-display font-black text-2xl tabular-nums">
                                   {unavailable ? 'Out of stock' : formatPrice(offer.CurrentPrice)}
-                                </div>
-
-                                <div
-                                  className={`mt-2 flex items-center gap-1.5 text-[11px] ${
-                                    isLowest ? 'text-[#F6F3E8]/75' : 'text-[#17201C]/60'
-                                  }`}
-                                >
-                                  <Clock className="w-3 h-3 shrink-0" />
-                                  <span>
-                                    {stale
-                                      ? `Checked earlier (${formatObservedDate(offer.LastObservedAt)})`
-                                      : `Checked ${formatObservedDate(offer.LastObservedAt)}`}
-                                  </span>
                                 </div>
                               </div>
                             );

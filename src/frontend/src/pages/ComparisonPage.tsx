@@ -5,9 +5,8 @@ import {
   formatPrice,
   getDisplayBrand,
   getPrimaryImage,
-  formatObservedDate,
 } from '../lib/formatters';
-import { Scale, ExternalLink, ArrowRight, ShoppingBag, Plus, Check, Clock } from 'lucide-react';
+import { Scale, ExternalLink, ArrowRight, ShoppingBag, Plus, Check } from 'lucide-react';
 
 interface ComparisonPageProps {
   products: VerifiedProduct[];
@@ -168,12 +167,8 @@ export const ComparisonPage: React.FC<ComparisonPageProps> = ({
                             {formatPrice(offer.OriginalPrice)}
                           </span>
                         )}
-                        <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
-                          <span className="flex items-center gap-0.5 truncate">
-                            <Clock className="w-2.5 h-2.5 shrink-0" />
-                            <span>{formatObservedDate(offer.LastObservedAt)}</span>
-                          </span>
-                          {offer.ProductUrl && (
+                        {offer.ProductUrl && (
+                          <div className="mt-1.5 flex items-center justify-end text-[10px] text-slate-400">
                             <a
                               href={offer.ProductUrl}
                               target="_blank"
@@ -183,8 +178,8 @@ export const ComparisonPage: React.FC<ComparisonPageProps> = ({
                               <span>Store</span>
                               <ExternalLink className="w-2.5 h-2.5" />
                             </a>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <span className="text-xs text-slate-400 italic block mt-2">Not listed</span>

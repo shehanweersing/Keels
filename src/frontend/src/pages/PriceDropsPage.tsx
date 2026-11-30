@@ -146,14 +146,6 @@ export const PriceDropsPage: React.FC<PriceDropsPageProps> = ({
                     <span>-{formatPrice(drop.dropAmount)}</span>
                   </div>
 
-                  <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1">
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      <span>Prev: {formatObservedDate(drop.previousObservedAt)}</span>
-                    </span>
-                    <span>Now: {formatObservedDate(drop.currentObservedAt)}</span>
-                  </div>
-
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
                     <button
                       onClick={() => onAddToList(drop.product.Id)}

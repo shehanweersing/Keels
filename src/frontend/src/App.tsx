@@ -14,7 +14,7 @@ import { useShoppingList } from './hooks/useShoppingList';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw, ArrowLeft } from 'lucide-react';
 
 // Code-split secondary routes so homepage initial JS bundle stays lean
 const SearchPage = lazy(() => import('./pages/SearchPage').then(m => ({ default: m.SearchPage })));
@@ -77,8 +77,39 @@ export const App: React.FC = () => {
   const catalogReqSeq = useRef(0);
   const highlightsAbortRef = useRef<AbortController | null>(null);
   const fullCatalogLoadedRef = useRef<boolean>(Boolean(initialCached && initialCached.length > 0));
+  const historyDepthRef = useRef<number>(0);
 
   const shoppingList = useShoppingList();
+
+  // Sync browser Back/Forward buttons with app view state
+  useEffect(() => {
+    const initialState = { page: 'home', query: '', category: 'all' };
+    window.history.replaceState(initialState, '', window.location.pathname + window.location.search);
+
+    const onPopState = (e: PopStateEvent) => {
+      const st = e.state;
+      if (st && typeof st.page === 'string') {
+        setSearchQuery(st.query ?? '');
+        setSelectedCategory(st.category ?? 'all');
+        if (st.page === 'details' && st.product) {
+          setSelectedProduct(st.product);
+        }
+        setCurrentPage(st.page);
+        if (st.page === 'home' && st.section) {
+          requestAnimationFrame(() => {
+            setTimeout(() => {
+              document.getElementById(st.section)?.scrollIntoView({ behavior: 'smooth' });
+            }, 60);
+          });
+        }
+      } else {
+        setCurrentPage('home');
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const loadSupermarkets = useCallback(async () => {
     setSupermarketsLoading(true);
@@ -191,6 +222,12 @@ export const App: React.FC = () => {
   }, [currentPage, collectorRuns.length, loadFullCatalog]);
 
   const handleNavigate = (page: string, params?: any) => {
+    const nextQuery = params?.query !== undefined ? params.query : searchQuery;
+    const nextCategory =
+      params?.category !== undefined
+        ? params.category
+        : (page === 'search' && !params?.preserveCategory ? 'all' : selectedCategory);
+
     if (params?.query !== undefined) {
       setSearchQuery(params.query);
     }
@@ -199,6 +236,17 @@ export const App: React.FC = () => {
     } else if (page === 'search' && !params?.preserveCategory) {
       setSelectedCategory('all');
     }
+
+    if (page !== currentPage || params?.query !== undefined || params?.category !== undefined) {
+      historyDepthRef.current += 1;
+      const hash = page === 'home' ? (params?.section ? `#${params.section}` : '') : `#${page}`;
+      window.history.pushState(
+        { page, query: nextQuery, category: nextCategory, section: params?.section ?? null },
+        '',
+        `${window.location.pathname}${window.location.search}${hash}`
+      );
+    }
+
     setCurrentPage(page);
     if (params?.section) {
       requestAnimationFrame(() => {
@@ -215,16 +263,37 @@ export const App: React.FC = () => {
     if (currentPage !== 'details') {
       setPreviousPage(currentPage);
     }
+    historyDepthRef.current += 1;
+    window.history.pushState(
+      { page: 'details', query: searchQuery, category: selectedCategory, product },
+      '',
+      `${window.location.pathname}${window.location.search}#details`
+    );
     setSelectedProduct(product);
     setCurrentPage('details');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSearchFromHome = (query: string) => {
+    historyDepthRef.current += 1;
+    window.history.pushState(
+      { page: 'search', query, category: 'all' },
+      '',
+      `${window.location.pathname}${window.location.search}#search`
+    );
     setSearchQuery(query);
     setSelectedCategory('all');
     setCurrentPage('search');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleBack = () => {
+    if (historyDepthRef.current > 0) {
+      historyDepthRef.current -= 1;
+      window.history.back();
+    } else {
+      handleNavigate(currentPage === 'details' ? previousPage : 'home', { preserveCategory: true });
+    }
   };
 
   return (
@@ -273,6 +342,19 @@ export const App: React.FC = () => {
                 onAddToList={shoppingList.addItem}
                 isInList={shoppingList.isInList}
               />
+            )}
+
+            {currentPage !== 'home' && currentPage !== 'details' && (
+              <div className="mb-4">
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  className="min-h-[44px] px-4 rounded-full bg-white border border-[#103B2B]/15 hover:border-[#103B2B] text-xs font-bold text-[#103B2B] inline-flex items-center gap-1.5 transition shadow-2xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
+                </button>
+              </div>
             )}
 
             <Suspense fallback={<PageLoader />}>
@@ -332,7 +414,7 @@ export const App: React.FC = () => {
               {currentPage === 'details' && selectedProduct && (
                 <DetailsPage
                   product={selectedProduct}
-                  onBack={() => handleNavigate(previousPage, { preserveCategory: true })}
+                  onBack={handleBack}
                   onAddToList={shoppingList.addItem}
                   inList={shoppingList.isInList(selectedProduct.Id)}
                 />

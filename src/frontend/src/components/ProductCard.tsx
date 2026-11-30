@@ -5,9 +5,8 @@ import {
   getDisplayBrand,
   getPrimaryImage,
   getBestConfirmedDiscount,
-  formatObservedDate,
 } from '../lib/formatters';
-import { ShoppingBag, ChevronRight, Scale, Plus, Check, Clock } from 'lucide-react';
+import { ShoppingBag, ChevronRight, Scale, Plus, Check } from 'lucide-react';
 
 interface ProductCardProps {
   product: VerifiedProduct;
@@ -124,7 +123,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             )}
           </div>
 
-          {/* Observation timestamp & store count */}
+          {/* Store count */}
           <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
             <span className="flex items-center gap-1.5">
               <span className={`inline-block w-2 h-2 rounded-full ${storeCount > 0 ? 'bg-emerald-500' : 'bg-slate-300'}`} />
@@ -136,12 +135,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                     : `Comparing ${storeCount} stores`}
               </span>
             </span>
-            {cheapestOffer?.LastObservedAt && (
-              <span className="flex items-center gap-1 text-slate-400 truncate max-w-[125px]" title={cheapestOffer.LastObservedAt}>
-                <Clock className="w-3 h-3 shrink-0" />
-                <span className="truncate">{formatObservedDate(cheapestOffer.LastObservedAt)}</span>
-              </span>
-            )}
           </div>
 
           {/* Actions */}
