@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Supermarket } from '../types';
-import { ShieldCheck, Info, CheckCircle2, AlertTriangle, ShoppingBag } from 'lucide-react';
+import { ShieldCheck, CheckCircle2, AlertTriangle, ShoppingBag } from 'lucide-react';
 
 interface FooterProps {
   supermarkets?: Supermarket[];
@@ -9,26 +9,26 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ supermarkets = [], onNavigate }) => {
   return (
-    <footer className="bg-white border-t border-slate-200 mt-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          <div className="md:col-span-1">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center">
+    <footer className="bg-[#0B281D] text-[#F6F3E8] border-t border-[#F6F3E8]/10">
+      <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 py-14">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-10">
+          <div className="md:col-span-1 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-full bg-[#F6F3E8] text-[#103B2B] flex items-center justify-center">
                 <ShoppingBag className="w-4 h-4" />
               </div>
-              <span className="font-display font-bold text-lg text-slate-900">
-                PriceWise <span className="text-emerald-600">LK</span>
+              <span className="font-display font-black uppercase text-xl tracking-wide text-[#F6F3E8]">
+                PriceWise <span className="text-[#EBC34B]">LK</span>
               </span>
             </div>
-            <p className="mt-3 text-xs text-slate-600 leading-relaxed">
-              Independent Sri Lankan supermarket price intelligence. Built on strict data integrity principles with zero fabricated prices or simulated products.
+            <p className="text-xs text-[#F6F3E8]/70 leading-relaxed">
+              Independent Sri Lankan supermarket price comparison. Built on verified shelf observations with zero fabricated prices or simulated products.
             </p>
           </div>
 
           <div>
-            <h4 className="font-semibold text-xs text-slate-900 uppercase tracking-wider">Explore</h4>
-            <ul className="mt-3 space-y-2 text-xs text-slate-600">
+            <h4 className="font-bold text-xs text-[#EBC34B] uppercase tracking-[0.16em]">Explore</h4>
+            <ul className="mt-3 space-y-1 text-xs text-[#F6F3E8]/80">
               {[
                 { id: 'compare', label: 'Compare Prices' },
                 { id: 'search', label: 'Browse Categories' },
@@ -39,8 +39,9 @@ export const Footer: React.FC<FooterProps> = ({ supermarkets = [], onNavigate })
               ].map(link => (
                 <li key={link.id}>
                   <button
+                    type="button"
                     onClick={() => onNavigate?.(link.id)}
-                    className="hover:text-emerald-700 font-medium transition"
+                    className="min-h-[36px] py-1 hover:text-[#EBC34B] font-medium transition text-left focus:outline-none focus-visible:underline"
                   >
                     {link.label}
                   </button>
@@ -50,23 +51,23 @@ export const Footer: React.FC<FooterProps> = ({ supermarkets = [], onNavigate })
           </div>
 
           <div>
-            <h4 className="font-semibold text-xs text-slate-900 uppercase tracking-wider">Supermarket Feeds</h4>
-            <ul className="mt-3 space-y-2 text-xs text-slate-600">
+            <h4 className="font-bold text-xs text-[#EBC34B] uppercase tracking-[0.16em]">Supported Supermarkets</h4>
+            <ul className="mt-3 space-y-2.5 text-xs text-[#F6F3E8]/80">
               {supermarkets.length === 0 ? (
-                <li className="text-slate-400 italic">Loading feed status...</li>
+                <li className="text-[#F6F3E8]/50 italic">Loading feed status…</li>
               ) : (
                 supermarkets.map(s => {
                   const isActive = s.IntegrationStatus === 'active';
                   return (
                     <li key={s.Slug} className="flex items-start gap-2">
                       {isActive ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-4 h-4 text-[#EBC34B] shrink-0 mt-0.5" />
                       ) : (
-                        <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                       )}
                       <div>
-                        <span className="font-semibold text-slate-800">{s.Name}</span>
-                        <span className="block text-[11px] text-slate-500 capitalize">
+                        <span className="font-semibold text-[#F6F3E8]">{s.Name}</span>
+                        <span className="block text-[11px] text-[#F6F3E8]/60 capitalize">
                           {s.IntegrationStatus}
                         </span>
                       </div>
@@ -78,27 +79,24 @@ export const Footer: React.FC<FooterProps> = ({ supermarkets = [], onNavigate })
           </div>
 
           <div>
-            <h4 className="font-semibold text-xs text-slate-900 uppercase tracking-wider">Data Integrity</h4>
-            <div className="mt-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs text-slate-600 space-y-2">
+            <h4 className="font-bold text-xs text-[#EBC34B] uppercase tracking-[0.16em]">Data Integrity</h4>
+            <div className="mt-3 p-4 rounded-xl bg-[#103B2B] border border-[#F6F3E8]/10 text-xs text-[#F6F3E8]/80 space-y-2.5">
               <div className="flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <ShieldCheck className="w-4 h-4 text-[#EBC34B] shrink-0 mt-0.5" />
                 <p>
                   Collected exclusively from authorized, public Sri Lankan supermarket storefronts.
                 </p>
               </div>
-              <div className="flex items-start gap-2">
-                <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                <p>
-                  All prices show actual recorded shelf observation timestamps.
-                </p>
-              </div>
+              <p className="text-[#F6F3E8]/70 leading-relaxed">
+                Prices and availability may change. Please verify with the supermarket before purchasing.
+              </p>
             </div>
           </div>
         </div>
 
-        <div className="mt-8 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500">
+        <div className="mt-10 pt-6 border-t border-[#F6F3E8]/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#F6F3E8]/60">
           <p>© {new Date().getFullYear()} PriceWise LK. Product trademarks belong to their respective owners.</p>
-          <p className="mt-2 sm:mt-0">Colombo, Sri Lanka</p>
+          <p>Sri Lanka</p>
         </div>
       </div>
     </footer>

@@ -6,10 +6,9 @@ import {
   getBestPriceDrop,
   getDisplayBrand,
   getPrimaryImage,
-  formatObservedDate,
   type VerifiedPriceDrop,
 } from '../lib/formatters';
-import { TrendingDown, Plus, Check, ArrowRight, Clock, ShoppingBag } from 'lucide-react';
+import { TrendingDown, Plus, Check, ArrowRight, ShoppingBag } from 'lucide-react';
 
 interface PriceDropsPageProps {
   products: VerifiedProduct[];
@@ -144,14 +143,6 @@ export const PriceDropsPage: React.FC<PriceDropsPageProps> = ({
                   <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-lg px-2.5 py-1.5 flex items-center justify-between tabular-nums">
                     <span>Price Reduction</span>
                     <span>-{formatPrice(drop.dropAmount)}</span>
-                  </div>
-
-                  <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1">
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      <span>Prev: {formatObservedDate(drop.previousObservedAt)}</span>
-                    </span>
-                    <span>Now: {formatObservedDate(drop.currentObservedAt)}</span>
                   </div>
 
                   <div className="pt-2 border-t border-slate-100 flex items-center justify-between">

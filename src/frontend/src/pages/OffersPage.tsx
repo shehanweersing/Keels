@@ -6,9 +6,8 @@ import {
   getBestConfirmedDiscount,
   getDisplayBrand,
   getPrimaryImage,
-  formatObservedDate,
 } from '../lib/formatters';
-import { Tag, ExternalLink, Plus, Check, Clock, ArrowRight, ShoppingBag } from 'lucide-react';
+import { Tag, ExternalLink, Plus, Check, ArrowRight, ShoppingBag } from 'lucide-react';
 
 interface OffersPageProps {
   products: VerifiedProduct[];
@@ -139,11 +138,6 @@ export const OffersPage: React.FC<OffersPageProps> = ({
                     <p className="text-[11px] font-semibold text-amber-700 mt-0.5 tabular-nums">
                       Save {formatPrice(discount.discountAmount)}
                     </p>
-
-                    <div className="mt-2 flex items-center gap-1 text-[11px] text-slate-400">
-                      <Clock className="w-3 h-3" />
-                      <span>Observed: {formatObservedDate(discount.offer.LastObservedAt)}</span>
-                    </div>
 
                     <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
                       <button

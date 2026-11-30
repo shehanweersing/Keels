@@ -13,6 +13,13 @@ export function getDisplayBrand(brand?: string | null): string {
   return b;
 }
 
+export function isStaleObservation(iso?: string | null, thresholdHours = 48): boolean {
+  if (!iso) return true;
+  const ms = new Date(iso).getTime();
+  if (Number.isNaN(ms)) return true;
+  return Date.now() - ms > thresholdHours * 60 * 60 * 1000;
+}
+
 export function formatObservedDate(iso?: string | null): string {
   if (!iso) return 'Observation time unavailable';
   const d = new Date(iso);

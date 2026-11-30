@@ -26,6 +26,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   isInList,
 }) => {
   const [searchQuery, setSearchQuery] = useState(initialQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
   const [selectedSupermarket, setSelectedSupermarket] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [onlyMultiStore, setOnlyMultiStore] = useState<boolean>(false);
@@ -33,7 +34,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   const [page, setPage] = useState<number>(1);
 
   useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(searchQuery), 180);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  useEffect(() => {
     setSearchQuery(initialQuery);
+    setDebouncedQuery(initialQuery);
     setPage(1);
   }, [initialQuery]);
 
@@ -53,8 +60,8 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   const filteredProducts = useMemo(() => {
     return products
       .filter(p => {
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
+        if (debouncedQuery.trim()) {
+          const q = debouncedQuery.toLowerCase();
           const matchesName = p.CanonicalName.toLowerCase().includes(q);
           const matchesBrand = p.Brand.toLowerCase().includes(q);
           const matchesCategory = p.Category.toLowerCase().includes(q);
@@ -89,7 +96,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             return a.CanonicalName.localeCompare(b.CanonicalName);
         }
       });
-  }, [products, searchQuery, selectedSupermarket, selectedCategory, onlyMultiStore, sortBy]);
+  }, [products, debouncedQuery, selectedSupermarket, selectedCategory, onlyMultiStore, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
   const safePage = Math.min(page, totalPages);

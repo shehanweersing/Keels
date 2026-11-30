@@ -1,32 +1,32 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { STANDARD_CATEGORIES, type VerifiedProduct, type Supermarket } from '../types';
-import { ProductCard } from '../components/ProductCard';
 import { EmptyState } from '../components/EmptyState';
-import { StatusBadge } from '../components/StatusBadge';
 import {
   formatPrice,
-  formatObservedDate,
+  getBestConfirmedDiscount,
   getBestPriceDrop,
   getPrimaryImage,
+  getDisplayBrand,
 } from '../lib/formatters';
+import type { HomepageHighlights } from '../lib/supabase';
 import {
-  Search,
-  Sparkles,
-  ShieldCheck,
   ArrowRight,
-  Store,
-  Scale,
-  LayoutGrid,
-  TrendingDown,
-  ClipboardList,
-  CheckCircle2,
-  Clock,
   ShoppingBag,
+  Plus,
+  Check,
+  RefreshCw,
 } from 'lucide-react';
 
 interface HomePageProps {
   products: VerifiedProduct[];
+  highlights?: HomepageHighlights | null;
+  highlightsLoading?: boolean;
+  highlightsError?: string | null;
+  onRetryHighlights?: () => void;
   supermarkets: Supermarket[];
+  supermarketsLoading?: boolean;
+  supermarketsError?: string | null;
+  onRetrySupermarkets?: () => void;
   lastUpdated?: string | null;
   isLoading?: boolean;
   isHydratingFull?: boolean;
@@ -38,80 +38,164 @@ interface HomePageProps {
 }
 
 const CATEGORY_IMAGES: Record<string, string> = {
-  'Fruits': '/images/categories/fruits.jpg',
-  'Vegetables': '/images/categories/vegetables.jpg',
-  'Meat': '/images/categories/meat.jpg',
-  'Seafood': '/images/categories/seafood.jpg',
-  'Dairy & Eggs': '/images/categories/dairy-eggs.jpg',
-  'Bakery': '/images/categories/bakery.jpg',
-  'Frozen Food': '/images/categories/frozen-food.jpg',
-  'Snacks & Confectionery': '/images/categories/snacks.jpg',
-  'Grocery': '/images/categories/grocery.jpg',
-  'Beverages': '/images/categories/beverages.jpg',
+  'Fruits': '/images/categories/fruits.webp',
+  'Vegetables': '/images/categories/vegetables.webp',
+  'Meat': '/images/categories/meat.webp',
+  'Seafood': '/images/categories/seafood.webp',
+  'Dairy & Eggs': '/images/categories/dairy-eggs.webp',
+  'Bakery': '/images/categories/bakery.webp',
+  'Frozen Food': '/images/categories/frozen-food.webp',
+  'Snacks & Confectionery': '/images/categories/snacks.webp',
+  'Grocery': '/images/categories/grocery.webp',
+  'Beverages': '/images/categories/beverages.webp',
 };
 
-const SkeletonCard: React.FC = () => (
-  <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden animate-pulse">
-    <div className="h-44 bg-slate-100" />
-    <div className="p-4 space-y-3">
-      <div className="h-3 bg-slate-100 rounded w-1/3" />
-      <div className="h-4 bg-slate-200 rounded w-5/6" />
-      <div className="h-4 bg-slate-100 rounded w-2/3" />
-      <div className="pt-3 border-t border-slate-100 flex justify-between items-center">
-        <div className="h-6 bg-slate-200 rounded w-24" />
-        <div className="h-5 bg-slate-100 rounded w-16" />
+const CATEGORY_SPAN_CLASSES: Record<string, string> = {
+  'Vegetables': 'col-span-2 lg:col-span-5 lg:row-span-2 min-h-[220px] lg:min-h-[360px]',
+  'Grocery': 'col-span-2 lg:col-span-4 min-h-[170px]',
+  'Fruits': 'col-span-1 lg:col-span-3 min-h-[170px]',
+  'Dairy & Eggs': 'col-span-1 lg:col-span-4 min-h-[170px]',
+  'Beverages': 'col-span-2 lg:col-span-3 min-h-[170px]',
+  'Snacks & Confectionery': 'col-span-1 lg:col-span-3 min-h-[160px]',
+  'Meat': 'col-span-1 lg:col-span-3 min-h-[160px]',
+  'Seafood': 'col-span-1 lg:col-span-3 min-h-[160px]',
+  'Bakery': 'col-span-1 lg:col-span-3 min-h-[160px]',
+  'Frozen Food': 'col-span-1 lg:col-span-4 min-h-[160px]',
+  'Household': 'col-span-1 lg:col-span-4 min-h-[160px]',
+  'Personal Care': 'col-span-2 lg:col-span-4 min-h-[160px]',
+};
+
+const ComparisonSkeleton: React.FC = () => (
+  <div className="space-y-4">
+    {[1, 2, 3].map(i => (
+      <div key={i} className="border-t border-[#103B2B]/15 pt-6 pb-4 animate-pulse">
+        <div className="h-4 bg-[#103B2B]/10 rounded w-1/3 mb-3" />
+        <div className="h-6 bg-[#103B2B]/15 rounded w-2/3 mb-4" />
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="h-16 bg-[#103B2B]/10 rounded-xl" />
+          <div className="h-16 bg-[#103B2B]/10 rounded-xl" />
+        </div>
       </div>
-    </div>
+    ))}
+  </div>
+);
+
+const DealsSkeleton: React.FC = () => (
+  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    {[1, 2, 3].map(i => (
+      <div key={i} className="rounded-2xl bg-white border border-[#103B2B]/10 p-5 animate-pulse space-y-4">
+        <div className="h-36 bg-[#103B2B]/10 rounded-xl" />
+        <div className="h-5 bg-[#103B2B]/15 rounded w-3/4" />
+        <div className="h-6 bg-[#103B2B]/10 rounded w-1/2" />
+      </div>
+    ))}
   </div>
 );
 
 export const HomePage: React.FC<HomePageProps> = ({
   products,
+  highlights,
+  highlightsLoading = false,
+  highlightsError = null,
+  onRetryHighlights,
   supermarkets,
-  lastUpdated,
+  supermarketsLoading = false,
+  supermarketsError = null,
+  onRetrySupermarkets,
   isLoading = false,
-  isHydratingFull = false,
-  onSearch,
   onSelectProduct,
   onNavigate,
   onAddToList,
   isInList,
 }) => {
-  const [inputQuery, setInputQuery] = useState('');
+  const basketParallaxRef = useRef<HTMLDivElement>(null);
+  const dataLoading = highlights ? false : (highlightsLoading || isLoading);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (inputQuery.trim()) {
-      onSearch(inputQuery.trim());
+  // Subtle desktop-only parallax on the hero basket (respects prefers-reduced-motion)
+  useEffect(() => {
+    const mqMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mqDesktop = window.matchMedia('(min-width: 1024px)');
+    if (mqMotion.matches || !mqDesktop.matches) return;
+
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const el = basketParallaxRef.current;
+        if (!el) return;
+        const y = Math.min(window.scrollY, 500);
+        el.style.transform = `translate3d(0, ${(y * 0.06).toFixed(1)}px, 0)`;
+      });
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  const multiOffers = useMemo(() => {
+    const source = highlights?.multiStoreProducts?.length ? highlights.multiStoreProducts : products;
+    return source
+      .filter(p => {
+        const availableOffers = p.Offers.filter(o => o.CurrentPrice > 0);
+        const stores = new Set(availableOffers.map(o => o.SupermarketSlug));
+        return stores.size >= 2;
+      })
+      .sort((a, b) => b.PriceDifference - a.PriceDifference);
+  }, [highlights, products]);
+
+  const confirmedOffers = useMemo(() => {
+    const source = highlights?.discountedProducts?.length ? highlights.discountedProducts : products;
+    return source
+      .map(p => ({ product: p, discount: getBestConfirmedDiscount(p) }))
+      .filter((x): x is { product: VerifiedProduct; discount: NonNullable<ReturnType<typeof getBestConfirmedDiscount>> } => x.discount !== null)
+      .sort((a, b) => b.discount.discountPercent - a.discount.discountPercent);
+  }, [highlights, products]);
+
+  const priceDrops = useMemo(() => {
+    return products
+      .map(p => getBestPriceDrop(p))
+      .filter((d): d is NonNullable<ReturnType<typeof getBestPriceDrop>> => d !== null)
+      .sort((a, b) => b.dropPercent - a.dropPercent);
+  }, [products]);
+
+  const topDealsToday = useMemo(() => {
+    if (priceDrops.length >= 2) {
+      return priceDrops.slice(0, 6).map(d => ({
+        id: `${d.product.Id}-${d.offer.StoreProductId}`,
+        product: d.product,
+        storeName: d.offer.SupermarketName,
+        imageUrl: d.offer.ImageUrl || getPrimaryImage(d.product),
+        badge: `-${d.dropPercent}% DROP`,
+        current: d.currentPrice,
+        previous: d.previousPrice,
+        observedAt: d.currentObservedAt,
+      }));
     }
-  };
+    return confirmedOffers.slice(0, 6).map(c => ({
+      id: `${c.product.Id}-${c.discount.offer.StoreProductId}`,
+      product: c.product,
+      storeName: c.discount.offer.SupermarketName,
+      imageUrl: c.discount.offer.ImageUrl || getPrimaryImage(c.product),
+      badge: `-${c.discount.discountPercent}% OFF`,
+      current: c.discount.offer.CurrentPrice,
+      previous: c.discount.offer.OriginalPrice ?? 0,
+      observedAt: c.discount.offer.LastObservedAt,
+    }));
+  }, [priceDrops, confirmedOffers]);
 
-  const multiOffers = useMemo(
-    () =>
-      products
-        .filter(p => (p.SupermarketCount ?? new Set(p.Offers.map(o => o.SupermarketSlug)).size) >= 2)
-        .sort((a, b) => b.PriceDifference - a.PriceDifference),
-    [products]
-  );
-
-  const priceDrops = useMemo(
-    () =>
-      products
-        .map(p => getBestPriceDrop(p))
-        .filter((d): d is NonNullable<ReturnType<typeof getBestPriceDrop>> => d !== null)
-        .sort((a, b) => b.dropPercent - a.dropPercent),
-    [products]
-  );
-
-  const recentProducts = useMemo(() => products.slice(0, 8), [products]);
-
-  const categoryCounts = useMemo(
-    () =>
-      STANDARD_CATEGORIES.map(cat => {
-        const catProducts = products.filter(p => p.Category === cat);
-        const staticImg = CATEGORY_IMAGES[cat];
-        let dynamicImg: string | null = null;
-        if (!staticImg) {
+  const categoryTiles = useMemo(() => {
+    return STANDARD_CATEGORIES.map(cat => {
+      const catProducts = products.filter(p => p.Category === cat);
+      const count = highlights?.categoryCounts?.[cat] ?? catProducts.length;
+      const staticImg = CATEGORY_IMAGES[cat];
+      let dynamicImg: string | null = null;
+      if (!staticImg) {
+        dynamicImg = highlights?.categorySamples?.[cat] ?? null;
+        if (!dynamicImg && catProducts.length > 0) {
           const preferredPattern =
             cat === 'Household'
               ? /detergent|washing powder|dishwash|harpic|sunlight|vim|cleaner/i
@@ -125,467 +209,632 @@ export const HomePage: React.FC<HomePageProps> = ({
             ? getPrimaryImage(preferredProduct)
             : (catProducts.map(p => getPrimaryImage(p)).find(Boolean) ?? null);
         }
-        return {
-          name: cat,
-          count: catProducts.length,
-          imageUrl: staticImg ?? dynamicImg,
-          isPackshot: !staticImg && Boolean(dynamicImg),
-        };
-      }),
-    [products]
-  );
-
-  const activeStoresCount = supermarkets.filter(s => s.IntegrationStatus === 'active').length;
+      }
+      return {
+        name: cat,
+        count,
+        imageUrl: staticImg ?? dynamicImg,
+        isPackshot: !staticImg && Boolean(dynamicImg),
+        spanClass: CATEGORY_SPAN_CLASSES[cat] || 'col-span-1 lg:col-span-3 min-h-[160px]',
+      };
+    });
+  }, [highlights, products]);
 
   return (
-    <div className="space-y-14 pb-12">
-      {/* 1. Premium Editorial Split Hero — Renders Immediately (0ms blocking) */}
-      <section className="relative overflow-hidden rounded-[28px] bg-[#12372A] text-white shadow-xl border border-[#1E4D3B]">
-        <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 p-6 sm:p-10 lg:p-12">
-          {/* Left Column: Sinhala & English Copy + Functional Search */}
-          <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-[#FACC15] text-xs font-semibold tracking-wide">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>Sri Lanka Supermarket Price Comparison</span>
-            </div>
+    <div className="w-full">
+      {/* 1. Editorial Hero — Animated Heading Words & Floating Basket Cutout */}
+      <section className="relative w-full min-h-[100svh] md:min-h-[580px] lg:h-[100svh] lg:min-h-[680px] lg:max-h-[960px] bg-[#103B2B] text-[#F6F3E8] overflow-hidden flex flex-col justify-between pt-20 md:pt-24">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 48%, rgba(24, 92, 61, 0.92) 0%, rgba(16, 59, 43, 0.45) 45%, rgba(16, 59, 43, 0) 75%)',
+          }}
+        />
+        <div aria-hidden="true" className="hero-grain pointer-events-none absolute inset-0 opacity-60" />
+        <div
+          aria-hidden="true"
+          className="hero-tabletop pointer-events-none absolute inset-x-0 bottom-0 h-[38%] md:h-[22%] z-0"
+        />
 
-            <div className="space-y-3">
-              <h1 className="font-sinhala text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-tight leading-[1.2] text-white">
-                එකම බඩු.{' '}
-                <span className="text-[#FACC15]">හොඳම මිල හොයාගන්න.</span>
-              </h1>
-              <p className="text-base sm:text-lg text-emerald-100/90 max-w-xl leading-relaxed">
-                Compare grocery prices across Sri Lanka&apos;s supermarkets before you shop.
+        {/* Desktop & Tablet Composition (md+) */}
+        <div className="relative z-10 flex-1 max-w-[1380px] w-full mx-auto px-6 lg:px-10 hidden md:flex flex-col justify-between pb-7 lg:pb-9">
+          <div className="text-center pt-1 lg:pt-3 select-text relative z-10">
+            <p className="text-xs lg:text-[13px] font-semibold uppercase tracking-[0.26em] text-[#F6F3E8]/75 mb-2">
+              Sri Lanka&apos;s Smarter Way To Shop
+            </p>
+            <h1 className="font-display font-black uppercase text-[#F6F3E8] tracking-[-0.015em] leading-[0.85] text-[clamp(5.2rem,11.8vw,10.25rem)] drop-shadow-[0_6px_24px_rgba(0,0,0,0.28)]">
+              <span className="block">
+                <span className="hero-word-1 mr-[0.18em]">Shop</span>
+                <span className="hero-word-2">Smart.</span>
+              </span>
+              <span className="block">
+                <span className="hero-word-3 mr-[0.18em]">Save</span>
+                <span className="hero-word-4">More.</span>
+              </span>
+            </h1>
+          </div>
+
+          <div className="relative flex-1 flex items-end justify-between gap-4 lg:gap-6 mt-[-3rem] lg:mt-[-8.5rem]">
+            <div className="relative z-30 max-w-[200px] lg:max-w-[320px] pb-1 shrink-0">
+              <p className="text-xs lg:text-[15px] font-medium text-[#F6F3E8]/90 leading-relaxed drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]">
+                Compare supermarket prices, discover better deals, and make every rupee count.
               </p>
             </div>
 
-            {/* Functional Search + Compare Prices CTA */}
-            <div className="space-y-3 max-w-2xl">
-              <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2.5">
-                <div className="relative flex-1">
-                  <input
-                    type="text"
-                    value={inputQuery}
-                    onChange={(e) => setInputQuery(e.target.value)}
-                    placeholder="Search products (e.g. Anchor, Basmati, Dilmah, Munchee)..."
-                    aria-label="Search supermarket products"
-                    className="w-full pl-11 pr-4 py-3.5 rounded-xl bg-white text-slate-900 placeholder-slate-400 font-medium text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-[#FACC15]"
-                  />
-                  <Search className="w-4 h-4 text-slate-400 absolute left-4 top-4 pointer-events-none" />
-                </div>
-                <button
-                  type="submit"
-                  className="px-6 py-3.5 rounded-xl bg-[#FACC15] hover:bg-[#EAB308] text-[#12372A] font-bold text-sm transition shadow-sm shrink-0"
-                >
-                  Search Prices
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('compare')}
-                  className="px-5 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-semibold text-sm transition shrink-0 flex items-center justify-center gap-1.5"
-                >
-                  <Scale className="w-4 h-4 text-[#FACC15]" />
-                  <span>Compare Prices</span>
-                </button>
-              </form>
+            <div
+              ref={basketParallaxRef}
+              className="relative z-20 flex flex-col items-center justify-end mx-auto pointer-events-none shrink-0 will-change-transform"
+            >
+              <div className="hidden lg:inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#0C2D21]/85 backdrop-blur-sm border border-[#F6F3E8]/20 text-xs font-semibold text-[#F6F3E8] shadow-lg whitespace-nowrap absolute -left-52 xl:-left-56 bottom-[46%] z-30">
+                <span className="w-2 h-2 rounded-full bg-[#EBC34B] shrink-0" />
+                <span>Compare Supermarket Prices</span>
+              </div>
 
-              {/* Quick Search Chips */}
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-emerald-200/80">Popular:</span>
-                {['Milk', 'Rice', 'Tea', 'Biscuit', 'Chicken', 'Soap'].map(tag => (
-                  <button
-                    key={tag}
-                    onClick={() => onSearch(tag)}
-                    className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-emerald-50 border border-white/10 transition"
-                  >
-                    {tag}
-                  </button>
-                ))}
+              <div className="hidden lg:inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#0C2D21]/85 backdrop-blur-sm border border-[#F6F3E8]/20 text-xs font-semibold text-[#F6F3E8] shadow-lg whitespace-nowrap absolute -right-44 xl:-right-48 bottom-[32%] z-30">
+                <span className="w-2 h-2 rounded-full bg-[#EBC34B] shrink-0" />
+                <span>Make Every Rupee Count</span>
+              </div>
+
+              <div
+                aria-hidden="true"
+                className="hero-shadow-breath absolute -bottom-2 w-[78%] h-8 rounded-[100%] bg-black/70 blur-lg"
+              />
+
+              <div className="hero-basket-enter">
+                <picture className="hero-basket-float relative z-10 block">
+                  <source media="(min-width: 768px)" srcSet="/images/hero-basket-desktop.webp" type="image/webp" />
+                  <img
+                    src="/images/hero-basket-mobile.webp"
+                    alt="Woven Sri Lankan grocery basket filled with rice, coconut, red onions, green chillies, tomatoes, carrots, leafy greens, and red dhal"
+                    width={796}
+                    height={830}
+                    fetchPriority="high"
+                    decoding="async"
+                    className="w-[290px] lg:w-[420px] xl:w-[465px] h-auto object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)]"
+                  />
+                </picture>
               </div>
             </div>
 
-            {/* Honest Observation Timestamp & Real Coverage Strip */}
-            <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-emerald-100/80 border-t border-white/10">
-              <span className="flex items-center gap-1.5">
-                <Store className="w-3.5 h-3.5 text-[#FACC15]" />
-                <span>
-                  {supermarkets.length > 0
-                    ? `${activeStoresCount} of ${supermarkets.length} supermarket feeds active`
-                    : 'Cargills • Arpico • Keells • Glomark • SPAR'}
-                </span>
+            <div className="relative z-30 flex flex-col items-end gap-2.5 shrink-0 pb-1">
+              <button
+                type="button"
+                onClick={() => onNavigate('compare')}
+                className="min-h-[48px] px-6 lg:px-7 rounded-full bg-[#EBC34B] hover:bg-[#dfb537] text-[#17201C] font-bold text-sm lg:text-[15px] shadow-[0_10px_24px_rgba(0,0,0,0.35)] transition inline-flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F3E8]"
+              >
+                <span>Start Comparing Prices</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('search', { category: 'all', query: '' })}
+                className="min-h-[44px] px-5 rounded-full bg-[#0C2D21]/75 hover:bg-[#185C3D] text-[#F6F3E8] border border-[#F6F3E8]/25 font-semibold text-xs lg:text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EBC34B]"
+              >
+                Explore Today&apos;s Prices
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile Recomposed Hero (< md) */}
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 pb-6 pt-1 md:hidden text-center">
+          <div className="relative z-10">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#F6F3E8]/75 mb-1.5">
+              Sri Lanka&apos;s Smarter Way To Shop
+            </p>
+            <h1 className="font-display font-black uppercase text-[#F6F3E8] tracking-[-0.015em] leading-[0.87] text-[62px] sm:text-[72px]">
+              <span className="block">
+                <span className="hero-word-1 mr-[0.16em]">Shop</span>
+                <span className="hero-word-2">Smart.</span>
               </span>
-              {lastUpdated && (
-                <span className="flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#FACC15]" />
-                  <span>Last observed: {formatObservedDate(lastUpdated)}</span>
-                </span>
-              )}
-              {isHydratingFull && (
-                <span className="text-[#FACC15]/90">Syncing full catalog…</span>
-              )}
+              <span className="block">
+                <span className="hero-word-3 mr-[0.16em]">Save</span>
+                <span className="hero-word-4">More.</span>
+              </span>
+            </h1>
+          </div>
+
+          <div className="relative z-20 -mt-5 mb-3 flex justify-center">
+            <div
+              aria-hidden="true"
+              className="hero-shadow-breath absolute -bottom-1.5 w-[75%] h-6 rounded-[100%] bg-black/65 blur-md"
+            />
+            <div className="hero-basket-enter">
+              <img
+                src="/images/hero-basket-mobile.webp"
+                alt="Woven Sri Lankan grocery basket filled with rice, coconut, red onions, green chillies, tomatoes, carrots, leafy greens, and red dhal"
+                width={560}
+                height={584}
+                fetchPriority="high"
+                decoding="async"
+                className="hero-basket-float relative z-10 w-[245px] sm:w-[275px] h-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.45)]"
+              />
             </div>
           </div>
 
-          {/* Right Column: Authentic Sri Lankan Grocery Visual (Explicit Dimensions -> 0 CLS) */}
-          <div className="lg:col-span-5">
-            <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-[#1B4938] shadow-2xl aspect-[4/3]">
-              <img
-                src="/images/hero-groceries.jpg"
-                alt="Fresh Sri Lankan groceries including tropical fruits, leafy greens, milk, and rice"
-                width={800}
-                height={600}
-                fetchPriority="high"
-                decoding="async"
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#12372A]/95 via-[#12372A]/60 to-transparent p-4">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-white">Verified Shelf Observations</span>
-                  <span className="px-2.5 py-1 rounded-full bg-[#FACC15] text-[#12372A] font-bold tabular-nums">
-                    {isLoading ? 'Loading…' : `${products.length.toLocaleString()} Products`}
-                  </span>
-                </div>
-              </div>
-            </div>
+          <div className="w-full max-w-[340px] space-y-2.5 relative z-30">
+            <p className="text-[13px] font-medium text-[#F6F3E8]/90 leading-snug">
+              Compare supermarket prices, discover better deals, and make every rupee count.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate('compare')}
+              className="w-full min-h-[48px] px-6 rounded-full bg-[#EBC34B] hover:bg-[#dfb537] text-[#17201C] font-bold text-sm shadow-lg transition inline-flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F3E8]"
+            >
+              <span>Start Comparing Prices</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('search', { category: 'all', query: '' })}
+              className="w-full min-h-[44px] px-5 rounded-full bg-[#0C2D21]/80 hover:bg-[#185C3D] text-[#F6F3E8] border border-[#F6F3E8]/25 font-semibold text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EBC34B]"
+            >
+              Explore Today&apos;s Prices
+            </button>
           </div>
         </div>
       </section>
 
-      {/* 2. Product Category Navigation */}
-      <section className="space-y-5">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#163F30]">
-              Organized Catalog
-            </span>
-            <h2 className="font-display text-2xl font-extrabold text-slate-900 mt-0.5 flex items-center gap-2">
-              <LayoutGrid className="w-5 h-5 text-[#163F30]" />
-              <span>Browse by Category</span>
-            </h2>
-          </div>
-          <button
-            onClick={() => onNavigate('search', { category: 'all', query: '' })}
-            className="text-sm font-semibold text-[#163F30] hover:underline flex items-center gap-1 shrink-0"
-          >
-            <span>All Categories</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
+      {/* 2. Section (Ivory #F6F3E8): Top Price Drops & Deals Today — Right After Hero */}
+      {(dataLoading || topDealsToday.length >= 2) && (
+        <section className="bg-[#F6F3E8] text-[#17201C] py-16 sm:py-24 border-b border-[#103B2B]/10">
+          <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 space-y-10">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#185C3D]">
+                  Today&apos;s Best Deals
+                </p>
+                <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#103B2B] mt-2">
+                  Top Price Drops &amp; Discounts Today
+                </h2>
+                <p className="text-sm text-[#17201C]/75 mt-2 max-w-xl">
+                  Real supermarket price reductions and store markdowns spotted across Sri Lanka.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('offers')}
+                  className="min-h-[44px] px-5 rounded-full bg-[#103B2B] text-[#F6F3E8] text-xs font-bold hover:bg-[#185C3D] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
+                >
+                  All Store Offers
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('drops')}
+                  className="min-h-[44px] px-5 rounded-full border border-[#103B2B]/25 text-[#17201C] text-xs font-bold hover:border-[#103B2B] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
+                >
+                  Recent Price Drops
+                </button>
+              </div>
+            </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-          {categoryCounts.map(cat => (
+            {dataLoading ? (
+              <DealsSkeleton />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {topDealsToday.map(item => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectProduct(item.product)}
+                      className="text-left p-5 rounded-2xl bg-white border border-[#103B2B]/15 hover:border-[#103B2B] hover:shadow-md transition flex flex-col justify-between gap-4 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="text-xs font-bold uppercase tracking-wide text-[#185C3D]">
+                          {item.storeName}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-[#EBC34B] text-[#17201C] text-xs font-extrabold tabular-nums shrink-0">
+                          {item.badge}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-4">
+                        <div className="w-20 h-20 rounded-xl bg-[#F6F3E8] flex items-center justify-center p-2 shrink-0 overflow-hidden">
+                          {item.imageUrl ? (
+                            <img
+                              src={item.imageUrl}
+                              alt={item.product.CanonicalName}
+                              width={80}
+                              height={80}
+                              loading="lazy"
+                              decoding="async"
+                              className="max-h-full max-w-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform"
+                            />
+                          ) : (
+                            <ShoppingBag className="w-7 h-7 text-[#103B2B]/30" />
+                          )}
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-[11px] font-semibold text-[#17201C]/60 truncate">
+                            {getDisplayBrand(item.product.Brand)}
+                            {item.product.Quantity > 0 ? ` • ${item.product.Quantity} ${item.product.Unit}` : ''}
+                          </p>
+                          <h3 className="font-display font-extrabold text-xl leading-snug text-[#17201C] line-clamp-2 group-hover:text-[#185C3D] transition-colors">
+                            {item.product.CanonicalName}
+                          </h3>
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-[#103B2B]/10 flex items-baseline gap-2.5">
+                        <span className="font-display font-black text-2xl text-[#103B2B] tabular-nums">
+                          {formatPrice(item.current)}
+                        </span>
+                        {item.previous > item.current && (
+                          <span className="text-xs text-[#17201C]/45 line-through tabular-nums">
+                            {formatPrice(item.previous)}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 3. Section (Forest #103B2B): What Are You Shopping For Today? */}
+      <section id="categories" className="bg-[#103B2B] text-[#F6F3E8] py-16 sm:py-24">
+        <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 space-y-10">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#EBC34B]">
+                Browse by Aisle
+              </p>
+              <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#F6F3E8] mt-2">
+                What Are You Shopping For Today?
+              </h2>
+            </div>
             <button
-              key={cat.name}
-              onClick={() => onNavigate('search', { category: cat.name, query: '' })}
-              className="text-left rounded-2xl bg-white border border-slate-200/90 hover:border-[#163F30] hover:shadow-md transition group overflow-hidden flex flex-col"
+              type="button"
+              onClick={() => onNavigate('search', { category: 'all', query: '' })}
+              className="min-h-[44px] px-5 rounded-full border border-[#F6F3E8]/25 hover:bg-[#185C3D] text-[#F6F3E8] text-sm font-semibold inline-flex items-center gap-2 self-start md:self-auto transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EBC34B]"
             >
-              <div className={`w-full aspect-[4/3] overflow-hidden border-b border-slate-100 flex items-center justify-center ${cat.isPackshot ? 'bg-white p-3' : 'bg-[#FAF9F6]'}`}>
+              <span>View All Categories</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-12 gap-3.5 sm:gap-4">
+            {categoryTiles.map(cat => (
+              <button
+                key={cat.name}
+                type="button"
+                onClick={() => onNavigate('search', { category: cat.name, query: '' })}
+                className={`${cat.spanClass} relative group overflow-hidden rounded-2xl bg-[#185C3D]/50 border border-[#F6F3E8]/10 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EBC34B]`}
+              >
                 {cat.imageUrl ? (
                   <img
                     src={cat.imageUrl}
                     alt={cat.name}
-                    width={320}
-                    height={240}
+                    width={480}
+                    height={360}
                     loading="lazy"
                     decoding="async"
-                    className={`w-full h-full group-hover:scale-105 transition-transform duration-300 ${
-                      cat.isPackshot ? 'object-contain mix-blend-multiply' : 'object-cover'
+                    className={`absolute inset-0 w-full h-full transition-transform duration-500 group-hover:scale-105 ${
+                      cat.isPackshot ? 'object-contain bg-[#F6F3E8] p-4' : 'object-cover'
                     }`}
                   />
                 ) : (
-                  <ShoppingBag className="w-7 h-7 text-slate-300" />
-                )}
-              </div>
-              <div className="p-3.5">
-                <div className="font-display font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#163F30] transition line-clamp-1">
-                  {cat.name}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                  {isLoading ? '—' : `${cat.count} ${cat.count === 1 ? 'item' : 'items'}`}
-                </div>
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 3. Real Supermarket Comparison Highlights */}
-      <section className="space-y-5">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#163F30]">
-              Side-by-Side Savings
-            </span>
-            <h2 className="font-display text-2xl font-extrabold text-slate-900 mt-0.5 flex items-center gap-2">
-              <Scale className="w-5 h-5 text-[#163F30]" />
-              <span>Supermarket Comparison Highlights</span>
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Verified identical products and pack sizes compared across stores.
-            </p>
-          </div>
-          <button
-            onClick={() => onNavigate('compare')}
-            className="text-sm font-semibold text-[#163F30] hover:underline flex items-center gap-1 shrink-0"
-          >
-            <span>Compare All ({multiOffers.length})</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {[1, 2, 3, 4].map(i => <SkeletonCard key={i} />)}
-          </div>
-        ) : multiOffers.length === 0 ? (
-          <EmptyState
-            title="Cross-Store Matches Are Being Indexed"
-            description="PriceWise LK only displays comparisons when the exact same brand, variant, and pack size is verified across two or more supermarkets."
-          />
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {multiOffers.slice(0, 4).map(product => (
-              <ProductCard
-                key={product.Id}
-                product={product}
-                onSelect={onSelectProduct}
-                onAddToList={onAddToList}
-                inList={isInList(product.Id)}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* 4. Featured Genuine Products & Recently Observed Prices */}
-      <section className="space-y-5">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#163F30]">
-              Audited Catalog
-            </span>
-            <h2 className="font-display text-2xl font-extrabold text-slate-900 mt-0.5 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#163F30]" />
-              <span>Recently Observed Shelf Prices</span>
-            </h2>
-          </div>
-          <button
-            onClick={() => onNavigate('search', { category: 'all', query: '' })}
-            className="text-sm font-semibold text-[#163F30] hover:underline flex items-center gap-1 shrink-0"
-          >
-            <span>Browse Full Catalog</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map(i => <SkeletonCard key={i} />)}
-          </div>
-        ) : recentProducts.length === 0 ? (
-          <EmptyState />
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {recentProducts.map(product => (
-              <ProductCard
-                key={product.Id}
-                product={product}
-                onSelect={onSelectProduct}
-                onAddToList={onAddToList}
-                inList={isInList(product.Id)}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* 5. How PriceWise LK Works */}
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-10 shadow-sm">
-        <div className="max-w-2xl mb-8">
-          <span className="text-xs font-bold uppercase tracking-wider text-[#163F30]">
-            Simple &amp; Transparent
-          </span>
-          <h2 className="font-display text-2xl font-extrabold text-slate-900 mt-1">
-            How PriceWise LK Works
-          </h2>
-          <p className="text-sm text-slate-600 mt-1">
-            Built for Sri Lankan shoppers who want clear facts before heading to the checkout counter.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[
-            {
-              step: '01',
-              icon: Store,
-              title: 'Collect Real Shelf Prices',
-              desc: 'Our automated collectors record public prices, pack sizes, and timestamps directly from Cargills, Arpico, Keells, Glomark, and SPAR.',
-            },
-            {
-              step: '02',
-              icon: CheckCircle2,
-              title: 'Verify Identical Matches',
-              desc: 'We separate different brands and pack weights so a 400g pack is never falsely compared against a 1kg pack.',
-            },
-            {
-              step: '03',
-              icon: ClipboardList,
-              title: 'Compare & Build Your List',
-              desc: 'Check side-by-side store prices, track genuine historical price drops, and plan your weekly shopping list in LKR.',
-            },
-          ].map(item => {
-            const Icon = item.icon;
-            return (
-              <div key={item.step} className="p-5 rounded-2xl bg-[#FAF9F6] border border-slate-200/80 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-[#12372A] text-[#FACC15] flex items-center justify-center">
-                    <Icon className="w-5 h-5" />
+                  <div className="absolute inset-0 flex items-center justify-center bg-[#185C3D]/60">
+                    <ShoppingBag className="w-8 h-8 text-[#F6F3E8]/30" />
                   </div>
-                  <span className="font-display text-2xl font-extrabold text-slate-200 tabular-nums">
-                    {item.step}
+                )}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#081E16]/90 via-[#081E16]/30 to-transparent"
+                />
+                <div className="relative z-10 h-full p-4 sm:p-5 flex flex-col justify-end">
+                  <span className="font-display font-black uppercase text-xl sm:text-2xl tracking-tight text-[#F6F3E8] group-hover:text-[#EBC34B] transition-colors">
+                    {cat.name}
                   </span>
+                  {cat.count > 0 && (
+                    <span className="text-xs font-medium text-[#F6F3E8]/80 tabular-nums mt-0.5">
+                      {cat.count.toLocaleString()} {cat.count === 1 ? 'item' : 'items'}
+                    </span>
+                  )}
                 </div>
-                <h3 className="font-display font-bold text-base text-slate-900">{item.title}</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
-              </div>
-            );
-          })}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* 6. Genuine Price Drops (Only from real historical observations) */}
-      <section className="space-y-5">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#163F30]">
-              Historical Observations
-            </span>
-            <h2 className="font-display text-2xl font-extrabold text-slate-900 mt-0.5 flex items-center gap-2">
-              <TrendingDown className="w-5 h-5 text-[#163F30]" />
-              <span>Verified Price Drops</span>
-            </h2>
-          </div>
-          <button
-            onClick={() => onNavigate('drops')}
-            className="text-sm font-semibold text-[#163F30] hover:underline flex items-center gap-1 shrink-0"
-          >
-            <span>View Price Drops</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
+      {/* 4. Section (Ivory #F6F3E8): Same Product. Better Price. */}
+      <section className="bg-[#F6F3E8] text-[#17201C] py-16 sm:py-24 border-b border-[#103B2B]/10">
+        <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+            <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-24">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#185C3D]">
+                Side-by-Side Savings
+              </p>
+              <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#103B2B]">
+                Same Product. Better Price.
+              </h2>
+              <p className="text-sm sm:text-base text-[#17201C]/75 leading-relaxed">
+                Compare the exact same brand, flavour, and pack size across supermarkets so you never overpay for your regular groceries.
+              </p>
+              {multiOffers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('compare')}
+                  className="min-h-[48px] px-6 rounded-full bg-[#103B2B] hover:bg-[#185C3D] text-[#F6F3E8] font-bold text-sm inline-flex items-center gap-2 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
+                >
+                  <span>Compare All {multiOffers.length} Matches</span>
+                  <ArrowRight className="w-4 h-4 text-[#EBC34B]" />
+                </button>
+              )}
+            </div>
 
-        {!isLoading && priceDrops.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h3 className="font-display font-bold text-sm text-slate-900">
-                No Price Reductions Observed Yet
-              </h3>
-              <p className="text-xs text-slate-600 max-w-2xl">
-                Price drops are calculated strictly from recorded historical observations in Supabase. As shelf prices change across scheduled runs, genuine reductions will appear here.
+            <div className="lg:col-span-8">
+              {highlightsError && multiOffers.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-white border border-[#103B2B]/15 space-y-3">
+                  <p className="text-sm font-semibold text-[#17201C]">Could not load price comparisons right now.</p>
+                  <p className="text-xs text-[#17201C]/65">{highlightsError}</p>
+                  {onRetryHighlights && (
+                    <button
+                      type="button"
+                      onClick={onRetryHighlights}
+                      className="min-h-[44px] px-4 rounded-full bg-[#103B2B] text-[#F6F3E8] text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Try Again</span>
+                    </button>
+                  )}
+                </div>
+              ) : dataLoading ? (
+                <ComparisonSkeleton />
+              ) : multiOffers.length === 0 ? (
+                <EmptyState
+                  title="No Cross-Store Matches Available Yet"
+                  description="We only compare items when the exact same brand and pack size is available across two or more supermarkets."
+                />
+              ) : (
+                <div className="divide-y divide-[#103B2B]/15 border-y border-[#103B2B]/15">
+                  {multiOffers.slice(0, 4).map(product => {
+                    const inStockPrices = product.Offers.filter(
+                      o => o.CurrentPrice > 0 && o.AvailabilityStatus !== 'out_of_stock'
+                    ).map(o => o.CurrentPrice);
+                    const minAvailable = inStockPrices.length > 0 ? Math.min(...inStockPrices) : null;
+                    const lowestCount =
+                      minAvailable !== null
+                        ? product.Offers.filter(
+                            o => o.CurrentPrice === minAvailable && o.AvailabilityStatus !== 'out_of_stock'
+                          ).length
+                        : 0;
+                    const isTie = lowestCount >= 2;
+                    const inList = isInList(product.Id);
+
+                    return (
+                      <article key={product.Id} className="py-7 space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#185C3D]">
+                              <span>{getDisplayBrand(product.Brand)}</span>
+                              <span aria-hidden="true">•</span>
+                              <span>
+                                {product.Quantity > 0 ? `${product.Quantity} ${product.Unit}` : 'Standard pack'}
+                              </span>
+                              <span aria-hidden="true">•</span>
+                              <span>{product.Category}</span>
+                            </div>
+                            <h3 className="font-display font-extrabold text-2xl sm:text-3xl leading-tight text-[#17201C]">
+                              <button
+                                type="button"
+                                onClick={() => onSelectProduct(product)}
+                                className="text-left hover:text-[#185C3D] transition focus:outline-none focus-visible:underline"
+                              >
+                                {product.CanonicalName}
+                              </button>
+                            </h3>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {product.PriceDifference > 0 && (
+                              <span className="px-3 py-1.5 rounded-full bg-[#EBC34B] text-[#17201C] text-xs font-extrabold tabular-nums">
+                                Save up to {formatPrice(product.PriceDifference)}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onAddToList(product.Id)}
+                              aria-label={inList ? `${product.CanonicalName} is in your shopping list` : `Add ${product.CanonicalName} to shopping list`}
+                              className={`min-h-[44px] min-w-[44px] px-3.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B] ${
+                                inList
+                                  ? 'bg-[#103B2B] text-[#F6F3E8] border-[#103B2B]'
+                                  : 'bg-white text-[#17201C] border-[#103B2B]/20 hover:border-[#103B2B]'
+                              }`}
+                            >
+                              {inList ? <Check className="w-3.5 h-3.5 text-[#EBC34B]" /> : <Plus className="w-3.5 h-3.5" />}
+                              <span>{inList ? 'In List' : 'Add'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {product.Offers.map(offer => {
+                            const unavailable = offer.AvailabilityStatus === 'out_of_stock' || offer.CurrentPrice <= 0;
+                            const isLowest = !unavailable && minAvailable !== null && offer.CurrentPrice === minAvailable;
+
+                            return (
+                              <div
+                                key={offer.StoreProductId}
+                                className={`p-4 rounded-xl border transition ${
+                                  isLowest
+                                    ? 'bg-[#103B2B] text-[#F6F3E8] border-[#103B2B]'
+                                    : 'bg-white text-[#17201C] border-[#103B2B]/15'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <span className="text-xs font-bold uppercase tracking-wide">
+                                    {offer.SupermarketName}
+                                  </span>
+                                  {isLowest && (
+                                    <span className="px-2 py-0.5 rounded-full bg-[#EBC34B] text-[#17201C] text-[10px] font-extrabold uppercase">
+                                      {isTie ? 'Tied lowest' : 'Lowest'}
+                                    </span>
+                                  )}
+                                  {unavailable && (
+                                    <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold uppercase">
+                                      Unavailable
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="font-display font-black text-2xl tabular-nums">
+                                  {unavailable ? 'Out of stock' : formatPrice(offer.CurrentPrice)}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Section (Forest #103B2B): Your Favourite Supermarkets. One Place. (Shopper-friendly, no tech jargon) */}
+      <section id="supermarkets" className="bg-[#103B2B] text-[#F6F3E8] py-16 sm:py-24">
+        <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+            <div className="lg:col-span-5 space-y-4">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#EBC34B]">
+                Sri Lanka&apos;s Major Chains
+              </p>
+              <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#F6F3E8]">
+                Your Favourite Supermarkets. One Place.
+              </h2>
+              <p className="text-sm sm:text-base text-[#F6F3E8]/80 leading-relaxed max-w-md">
+                Check everyday grocery prices across Sri Lanka&apos;s leading supermarkets before you leave home.
+              </p>
+              <p className="text-xs text-[#F6F3E8]/60 leading-relaxed max-w-md">
+                PriceWise LK is independent — supermarket names are shown for comparison only, with no partnership or endorsement implied.
               </p>
             </div>
-            <button
-              onClick={() => onNavigate('offers')}
-              className="px-4 py-2 rounded-xl bg-[#FAF9F6] hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800 shrink-0"
-            >
-              Check Today&apos;s Offers
-            </button>
+
+            <div className="lg:col-span-7">
+              {supermarketsError && supermarkets.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-[#0C2D21] border border-[#F6F3E8]/15 space-y-3">
+                  <p className="text-sm font-semibold text-[#F6F3E8]">Could not load supermarkets.</p>
+                  {onRetrySupermarkets && (
+                    <button
+                      type="button"
+                      onClick={onRetrySupermarkets}
+                      className="min-h-[44px] px-4 rounded-full bg-[#EBC34B] text-[#17201C] text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Try Again</span>
+                    </button>
+                  )}
+                </div>
+              ) : supermarketsLoading && supermarkets.length === 0 ? (
+                <div className="divide-y divide-[#F6F3E8]/15 border-y border-[#F6F3E8]/15">
+                  {[1, 2, 3, 4, 5].map(i => (
+                    <div key={i} className="py-5 flex items-center justify-between animate-pulse">
+                      <div className="h-7 bg-white/10 rounded w-48" />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="divide-y divide-[#F6F3E8]/15 border-y border-[#F6F3E8]/15">
+                  {supermarkets.map((s, idx) => (
+                    <button
+                      key={s.Slug}
+                      type="button"
+                      onClick={() => onNavigate('search', { category: 'all', query: '' })}
+                      className="w-full py-5 flex items-center justify-between gap-4 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EBC34B] rounded"
+                    >
+                      <div className="flex items-baseline gap-4">
+                        <span className="font-display font-extrabold text-xl text-[#EBC34B]/60 tabular-nums">
+                          0{idx + 1}
+                        </span>
+                        <span className="font-display font-black uppercase text-2xl sm:text-3xl tracking-tight text-[#F6F3E8] group-hover:text-[#EBC34B] transition-colors">
+                          {s.Name}
+                        </span>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-[#F6F3E8]/50 group-hover:text-[#EBC34B] group-hover:translate-x-1 transition-all shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {priceDrops.slice(0, 3).map(drop => (
-              <div
-                key={`${drop.product.Id}-${drop.offer.StoreProductId}`}
-                onClick={() => onSelectProduct(drop.product)}
-                className="bg-white rounded-2xl border border-slate-200/90 hover:border-[#163F30] p-4 cursor-pointer transition shadow-2xs"
-              >
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-semibold text-[#163F30]">{drop.offer.SupermarketName}</span>
-                  <span className="px-2 py-0.5 rounded bg-[#12372A] text-[#FACC15] font-bold tabular-nums">
-                    -{drop.dropPercent}%
-                  </span>
-                </div>
-                <h4 className="font-display font-bold text-sm text-slate-900 line-clamp-1">
-                  {drop.product.CanonicalName}
-                </h4>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-base font-extrabold text-slate-900 tabular-nums">
-                    {formatPrice(drop.currentPrice)}
-                  </span>
-                  <span className="text-xs text-slate-400 line-through tabular-nums">
-                    {formatPrice(drop.previousPrice)}
-                  </span>
-                </div>
+        </div>
+      </section>
+
+      {/* 6. Section (Ivory #F6F3E8): How It Works — 01 / 02 / 03 Editorial Numerals */}
+      <section id="about" className="bg-[#F6F3E8] text-[#17201C] py-16 sm:py-24 border-b border-[#103B2B]/10">
+        <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 space-y-12">
+          <div className="max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#185C3D]">
+              How It Works
+            </p>
+            <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#103B2B] mt-2">
+              Three Steps Before You Check Out.
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-12 border-t border-[#103B2B]/15 pt-10">
+            {[
+              {
+                num: '01',
+                title: 'Find your everyday essentials.',
+                desc: 'Browse 12 grocery aisles or search by product, brand, or pack size across Sri Lanka’s major supermarkets.',
+              },
+              {
+                num: '02',
+                title: 'Compare prices across supermarkets.',
+                desc: 'See identical products side by side in Rs., with clear pack sizes and recent store prices.',
+              },
+              {
+                num: '03',
+                title: 'Choose the best available price and save.',
+                desc: 'Build your shopping list and head to the store knowing where your basket costs less.',
+              },
+            ].map(step => (
+              <div key={step.num} className="space-y-4">
+                <span className="block font-display font-black text-6xl sm:text-7xl leading-none text-[#103B2B] tabular-nums">
+                  {step.num}
+                </span>
+                <h3 className="font-display font-extrabold uppercase text-2xl sm:text-3xl leading-tight text-[#17201C]">
+                  {step.title}
+                </h3>
+                <p className="text-sm text-[#17201C]/75 leading-relaxed">
+                  {step.desc}
+                </p>
               </div>
             ))}
           </div>
-        )}
-      </section>
-
-      {/* 7. Brand / Story Section for Sri Lankan Shoppers */}
-      <section className="rounded-3xl bg-[#12372A] text-white p-6 sm:p-10 border border-[#1E4D3B]">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-8 space-y-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#FACC15]">
-              Why PriceWise LK
-            </span>
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Built for Everyday Sri Lankan Households
-            </h2>
-            <p className="text-sm text-emerald-100/90 leading-relaxed max-w-2xl">
-              Grocery prices vary significantly between supermarkets from week to week. PriceWise LK brings public shelf prices from Sri Lanka&apos;s major chains into one clear, independent comparison tool — with no delivery markups, no sponsored rankings, and no guessed numbers.
-            </p>
-          </div>
-          <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-3">
-            <button
-              onClick={() => onNavigate('list')}
-              className="px-5 py-3 rounded-xl bg-[#FACC15] hover:bg-[#EAB308] text-[#12372A] font-bold text-sm transition text-center"
-            >
-              Build a Shopping List
-            </button>
-            <button
-              onClick={() => onNavigate('status')}
-              className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-semibold text-sm transition text-center"
-            >
-              View Data Audit Logs
-            </button>
-          </div>
         </div>
       </section>
 
-      {/* 8. Supermarket Source Verification Status */}
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-sm">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 pb-4 border-b border-slate-100">
-          <div>
-            <h3 className="font-display text-base font-bold text-slate-900 flex items-center gap-2">
-              <Store className="w-5 h-5 text-[#163F30]" />
-              <span>Supermarket Source Verification Status</span>
-            </h3>
-            <p className="text-xs text-slate-500">
-              Only authorized and permitted public access methods are used.
+      {/* 7. Section (Forest #103B2B): Every Rupee Counts. */}
+      <section className="bg-[#103B2B] text-[#F6F3E8] py-16 sm:py-24">
+        <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+          <div className="space-y-3 max-w-3xl">
+            <h2 className="font-display font-black uppercase text-5xl sm:text-6xl lg:text-7xl leading-[0.88] tracking-tight text-[#F6F3E8]">
+              Every Rupee Counts.
+            </h2>
+            <p className="text-base sm:text-xl text-[#F6F3E8]/85 font-medium">
+              Smarter shopping starts with knowing the price.
             </p>
           </div>
           <button
-            onClick={() => onNavigate('status')}
-            className="text-xs font-semibold text-[#163F30] hover:underline flex items-center gap-1"
+            type="button"
+            onClick={() => onNavigate('compare')}
+            className="min-h-[52px] px-8 rounded-full bg-[#EBC34B] hover:bg-[#dfb537] text-[#17201C] font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2.5 shrink-0 shadow-lg transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F3E8]"
           >
-            <span>View Full Audit Logs</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <span>Compare Prices Now</span>
+            <ArrowRight className="w-4 h-4" />
           </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-          {supermarkets.map(s => (
-            <div key={s.Slug} className="p-4 rounded-2xl bg-[#FAF9F6] border border-slate-200/80 flex flex-col justify-between">
-              <div className="flex items-start justify-between gap-2">
-                <span className="font-display font-bold text-slate-900 text-sm">{s.Name}</span>
-                <StatusBadge status={s.IntegrationStatus} />
-              </div>
-              <p className="mt-2 text-xs text-slate-600 line-clamp-2">
-                {s.StatusReason || 'Integration monitored.'}
-              </p>
-            </div>
-          ))}
         </div>
       </section>
     </div>
