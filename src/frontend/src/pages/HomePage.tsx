@@ -17,7 +17,6 @@ import {
   Plus,
   Check,
   Clock,
-  AlertTriangle,
   RefreshCw,
 } from 'lucide-react';
 
@@ -54,7 +53,6 @@ const CATEGORY_IMAGES: Record<string, string> = {
   'Beverages': '/images/categories/beverages.webp',
 };
 
-// Asymmetrical editorial grid spans on lg+ (12-column editorial mosaic)
 const CATEGORY_SPAN_CLASSES: Record<string, string> = {
   'Vegetables': 'col-span-2 lg:col-span-5 lg:row-span-2 min-h-[220px] lg:min-h-[360px]',
   'Grocery': 'col-span-2 lg:col-span-4 min-h-[170px]',
@@ -85,6 +83,18 @@ const ComparisonSkeleton: React.FC = () => (
   </div>
 );
 
+const DealsSkeleton: React.FC = () => (
+  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    {[1, 2, 3].map(i => (
+      <div key={i} className="rounded-2xl bg-white border border-[#103B2B]/10 p-5 animate-pulse space-y-4">
+        <div className="h-36 bg-[#103B2B]/10 rounded-xl" />
+        <div className="h-5 bg-[#103B2B]/15 rounded w-3/4" />
+        <div className="h-6 bg-[#103B2B]/10 rounded w-1/2" />
+      </div>
+    ))}
+  </div>
+);
+
 export const HomePage: React.FC<HomePageProps> = ({
   products,
   highlights,
@@ -95,7 +105,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   supermarketsLoading = false,
   supermarketsError = null,
   onRetrySupermarkets,
-  lastUpdated,
   isLoading = false,
   onSelectProduct,
   onNavigate,
@@ -130,7 +139,6 @@ export const HomePage: React.FC<HomePageProps> = ({
     };
   }, []);
 
-  // Verified multi-store comparisons (2+ distinct supermarkets, same product/brand/size)
   const multiOffers = useMemo(() => {
     const source = highlights?.multiStoreProducts?.length ? highlights.multiStoreProducts : products;
     return source
@@ -142,7 +150,6 @@ export const HomePage: React.FC<HomePageProps> = ({
       .sort((a, b) => b.PriceDifference - a.PriceDifference);
   }, [highlights, products]);
 
-  // Real savings & discovery: confirmed discounts + verified price drops
   const confirmedOffers = useMemo(() => {
     const source = highlights?.discountedProducts?.length ? highlights.discountedProducts : products;
     return source
@@ -157,6 +164,31 @@ export const HomePage: React.FC<HomePageProps> = ({
       .filter((d): d is NonNullable<ReturnType<typeof getBestPriceDrop>> => d !== null)
       .sort((a, b) => b.dropPercent - a.dropPercent);
   }, [products]);
+
+  const topDealsToday = useMemo(() => {
+    if (priceDrops.length >= 2) {
+      return priceDrops.slice(0, 6).map(d => ({
+        id: `${d.product.Id}-${d.offer.StoreProductId}`,
+        product: d.product,
+        storeName: d.offer.SupermarketName,
+        imageUrl: d.offer.ImageUrl || getPrimaryImage(d.product),
+        badge: `-${d.dropPercent}% DROP`,
+        current: d.currentPrice,
+        previous: d.previousPrice,
+        observedAt: d.currentObservedAt,
+      }));
+    }
+    return confirmedOffers.slice(0, 6).map(c => ({
+      id: `${c.product.Id}-${c.discount.offer.StoreProductId}`,
+      product: c.product,
+      storeName: c.discount.offer.SupermarketName,
+      imageUrl: c.discount.offer.ImageUrl || getPrimaryImage(c.product),
+      badge: `-${c.discount.discountPercent}% OFF`,
+      current: c.discount.offer.CurrentPrice,
+      previous: c.discount.offer.OriginalPrice ?? 0,
+      observedAt: c.discount.offer.LastObservedAt,
+    }));
+  }, [priceDrops, confirmedOffers]);
 
   const categoryTiles = useMemo(() => {
     return STANDARD_CATEGORIES.map(cat => {
@@ -191,14 +223,10 @@ export const HomePage: React.FC<HomePageProps> = ({
     });
   }, [highlights, products]);
 
-  const activeSupermarkets = supermarkets.filter(s => s.IntegrationStatus === 'active');
-  const hasEnoughSavings = confirmedOffers.length >= 2 || priceDrops.length >= 2;
-
   return (
     <div className="w-full">
-      {/* 1. Editorial Hero — Forest #103B2B + Emerald Radial Light + Wooden Tabletop + Transparent Basket Cutout */}
+      {/* 1. Editorial Hero — Animated Heading Words & Floating Basket Cutout */}
       <section className="relative w-full min-h-[100svh] md:min-h-[580px] lg:h-[100svh] lg:min-h-[680px] lg:max-h-[960px] bg-[#103B2B] text-[#F6F3E8] overflow-hidden flex flex-col justify-between pt-20 md:pt-24">
-        {/* Layer 1: Soft Emerald Radial Light & Subtle Grain */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
@@ -208,8 +236,6 @@ export const HomePage: React.FC<HomePageProps> = ({
           }}
         />
         <div aria-hidden="true" className="hero-grain pointer-events-none absolute inset-0 opacity-60" />
-
-        {/* Layer 2: Wooden Tabletop across bottom ~22% on Desktop (and bottom ~38% on Mobile) */}
         <div
           aria-hidden="true"
           className="hero-tabletop pointer-events-none absolute inset-x-0 bottom-0 h-[38%] md:h-[22%] z-0"
@@ -217,64 +243,64 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* Desktop & Tablet Composition (md+) */}
         <div className="relative z-10 flex-1 max-w-[1380px] w-full mx-auto px-6 lg:px-10 hidden md:flex flex-col justify-between pb-7 lg:pb-9">
-          {/* Upper Half: Centered Eyebrow & Giant Selectable H1 */}
-          <div className="text-center pt-1 lg:pt-3 hero-headline-enter select-text relative z-10">
+          <div className="text-center pt-1 lg:pt-3 select-text relative z-10">
             <p className="text-xs lg:text-[13px] font-semibold uppercase tracking-[0.26em] text-[#F6F3E8]/75 mb-2">
               Sri Lanka&apos;s Smarter Way To Shop
             </p>
             <h1 className="font-display font-black uppercase text-[#F6F3E8] tracking-[-0.015em] leading-[0.85] text-[clamp(5.2rem,11.8vw,10.25rem)] drop-shadow-[0_6px_24px_rgba(0,0,0,0.28)]">
-              <span className="block">Shop Smart.</span>
-              <span className="block">Save More.</span>
+              <span className="block">
+                <span className="hero-word-1 mr-[0.18em]">Shop</span>
+                <span className="hero-word-2">Smart.</span>
+              </span>
+              <span className="block">
+                <span className="hero-word-3 mr-[0.18em]">Save</span>
+                <span className="hero-word-4">More.</span>
+              </span>
             </h1>
           </div>
 
-          {/* Lower Half: Basket Centered + 2 Small Labels + Lower-Left Copy + Lower-Right CTAs */}
           <div className="relative flex-1 flex items-end justify-between gap-4 lg:gap-6 mt-[-3rem] lg:mt-[-8.5rem]">
-            {/* Lower-Left Description */}
             <div className="relative z-30 max-w-[200px] lg:max-w-[320px] pb-1 shrink-0">
               <p className="text-xs lg:text-[15px] font-medium text-[#F6F3E8]/90 leading-relaxed drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]">
                 Compare supermarket prices, discover better deals, and make every rupee count.
               </p>
             </div>
 
-            {/* Center: Transparent Basket Cutout + Contact Shadow + 2 Optional Labels */}
             <div
               ref={basketParallaxRef}
-              className="relative z-20 flex flex-col items-center justify-end mx-auto pointer-events-none hero-basket-enter shrink-0 will-change-transform"
+              className="relative z-20 flex flex-col items-center justify-end mx-auto pointer-events-none shrink-0 will-change-transform"
             >
-              {/* Left Floating Label */}
               <div className="hidden lg:inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#0C2D21]/85 backdrop-blur-sm border border-[#F6F3E8]/20 text-xs font-semibold text-[#F6F3E8] shadow-lg whitespace-nowrap absolute -left-52 xl:-left-56 bottom-[46%] z-30">
                 <span className="w-2 h-2 rounded-full bg-[#EBC34B] shrink-0" />
                 <span>Compare Supermarket Prices</span>
               </div>
 
-              {/* Right Floating Label */}
               <div className="hidden lg:inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#0C2D21]/85 backdrop-blur-sm border border-[#F6F3E8]/20 text-xs font-semibold text-[#F6F3E8] shadow-lg whitespace-nowrap absolute -right-44 xl:-right-48 bottom-[32%] z-30">
                 <span className="w-2 h-2 rounded-full bg-[#EBC34B] shrink-0" />
                 <span>Make Every Rupee Count</span>
               </div>
 
-              {/* Natural Contact Shadow on Tabletop */}
               <div
                 aria-hidden="true"
-                className="absolute -bottom-2 w-[78%] h-8 rounded-[100%] bg-black/70 blur-lg"
+                className="hero-shadow-breath absolute -bottom-2 w-[78%] h-8 rounded-[100%] bg-black/70 blur-lg"
               />
 
-              <picture className="relative z-10 block">
-                <source media="(min-width: 768px)" srcSet="/images/hero-basket-desktop.webp" type="image/webp" />
-                <img
-                  src="/images/hero-basket-mobile.webp"
-                  alt="Woven Sri Lankan grocery basket filled with rice, coconut, red onions, green chillies, tomatoes, carrots, leafy greens, and red dhal"
-                  width={796}
-                  height={830}
-                  fetchPriority="high"
-                  decoding="async"
-                  className="w-[290px] lg:w-[420px] xl:w-[465px] h-auto object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)]"
-                />
-              </picture>
+              <div className="hero-basket-enter">
+                <picture className="hero-basket-float relative z-10 block">
+                  <source media="(min-width: 768px)" srcSet="/images/hero-basket-desktop.webp" type="image/webp" />
+                  <img
+                    src="/images/hero-basket-mobile.webp"
+                    alt="Woven Sri Lankan grocery basket filled with rice, coconut, red onions, green chillies, tomatoes, carrots, leafy greens, and red dhal"
+                    width={796}
+                    height={830}
+                    fetchPriority="high"
+                    decoding="async"
+                    className="w-[290px] lg:w-[420px] xl:w-[465px] h-auto object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)]"
+                  />
+                </picture>
+              </div>
             </div>
 
-            {/* Lower-Right Primary & Secondary CTAs */}
             <div className="relative z-30 flex flex-col items-end gap-2.5 shrink-0 pb-1">
               <button
                 type="button"
@@ -297,30 +323,38 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* Mobile Recomposed Hero (< md) */}
         <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 pb-6 pt-1 md:hidden text-center">
-          <div className="hero-headline-enter relative z-10">
+          <div className="relative z-10">
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#F6F3E8]/75 mb-1.5">
               Sri Lanka&apos;s Smarter Way To Shop
             </p>
             <h1 className="font-display font-black uppercase text-[#F6F3E8] tracking-[-0.015em] leading-[0.87] text-[62px] sm:text-[72px]">
-              <span className="block">Shop Smart.</span>
-              <span className="block">Save More.</span>
+              <span className="block">
+                <span className="hero-word-1 mr-[0.16em]">Shop</span>
+                <span className="hero-word-2">Smart.</span>
+              </span>
+              <span className="block">
+                <span className="hero-word-3 mr-[0.16em]">Save</span>
+                <span className="hero-word-4">More.</span>
+              </span>
             </h1>
           </div>
 
-          <div className="relative z-20 -mt-5 mb-3 flex justify-center hero-basket-enter">
+          <div className="relative z-20 -mt-5 mb-3 flex justify-center">
             <div
               aria-hidden="true"
-              className="absolute -bottom-1.5 w-[75%] h-6 rounded-[100%] bg-black/65 blur-md"
+              className="hero-shadow-breath absolute -bottom-1.5 w-[75%] h-6 rounded-[100%] bg-black/65 blur-md"
             />
-            <img
-              src="/images/hero-basket-mobile.webp"
-              alt="Woven Sri Lankan grocery basket filled with rice, coconut, red onions, green chillies, tomatoes, carrots, leafy greens, and red dhal"
-              width={560}
-              height={584}
-              fetchPriority="high"
-              decoding="async"
-              className="relative z-10 w-[245px] sm:w-[275px] h-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.45)]"
-            />
+            <div className="hero-basket-enter">
+              <img
+                src="/images/hero-basket-mobile.webp"
+                alt="Woven Sri Lankan grocery basket filled with rice, coconut, red onions, green chillies, tomatoes, carrots, leafy greens, and red dhal"
+                width={560}
+                height={584}
+                fetchPriority="high"
+                decoding="async"
+                className="hero-basket-float relative z-10 w-[245px] sm:w-[275px] h-auto object-contain drop-shadow-[0_14px_20px_rgba(0,0,0,0.45)]"
+              />
+            </div>
           </div>
 
           <div className="w-full max-w-[340px] space-y-2.5 relative z-30">
@@ -346,114 +380,112 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 2. Section (Ivory #F6F3E8): Your Favourite Supermarkets. One Place. */}
-      <section id="supermarkets" className="bg-[#F6F3E8] text-[#17201C] py-16 sm:py-24 border-b border-[#103B2B]/10">
-        <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-            <div className="lg:col-span-5 space-y-4">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#185C3D]">
-                Independent Coverage
-              </p>
-              <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#103B2B]">
-                Your Favourite Supermarkets. One Place.
-              </h2>
-              <p className="text-sm sm:text-base text-[#17201C]/75 leading-relaxed max-w-md">
-                We collect publicly listed shelf prices across Sri Lanka&apos;s major grocery chains so you can check prices before heading to the store.
-              </p>
-              <p className="text-xs text-[#17201C]/60 leading-relaxed max-w-md">
-                PriceWise LK is independent — supermarket names are shown for identification only, and no partnership or endorsement is implied.
-              </p>
-              {lastUpdated && (
-                <div className="pt-2 inline-flex items-center gap-2 text-xs font-semibold text-[#103B2B]">
-                  <Clock className="w-4 h-4 text-[#185C3D]" />
-                  <span>Latest observation: {formatObservedDate(lastUpdated)}</span>
-                </div>
-              )}
+      {/* 2. Section (Ivory #F6F3E8): Top Price Drops & Deals Today — Right After Hero */}
+      {(dataLoading || topDealsToday.length >= 2) && (
+        <section className="bg-[#F6F3E8] text-[#17201C] py-16 sm:py-24 border-b border-[#103B2B]/10">
+          <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 space-y-10">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#185C3D]">
+                  Today&apos;s Best Deals
+                </p>
+                <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#103B2B] mt-2">
+                  Top Price Drops &amp; Discounts Today
+                </h2>
+                <p className="text-sm text-[#17201C]/75 mt-2 max-w-xl">
+                  Real supermarket price reductions and store markdowns spotted across Sri Lanka.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('offers')}
+                  className="min-h-[44px] px-5 rounded-full bg-[#103B2B] text-[#F6F3E8] text-xs font-bold hover:bg-[#185C3D] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
+                >
+                  All Store Offers
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('drops')}
+                  className="min-h-[44px] px-5 rounded-full border border-[#103B2B]/25 text-[#17201C] text-xs font-bold hover:border-[#103B2B] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
+                >
+                  Recent Price Drops
+                </button>
+              </div>
             </div>
 
-            <div className="lg:col-span-7">
-              {supermarketsError && supermarkets.length === 0 ? (
-                <div className="p-6 rounded-2xl bg-white border border-[#103B2B]/15 space-y-3">
-                  <p className="text-sm font-semibold text-[#17201C]">Could not load supermarket feeds.</p>
-                  <p className="text-xs text-[#17201C]/65">{supermarketsError}</p>
-                  {onRetrySupermarkets && (
+            {dataLoading ? (
+              <DealsSkeleton />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {topDealsToday.map(item => {
+                  const stale = isStaleObservation(item.observedAt, 48);
+                  return (
                     <button
+                      key={item.id}
                       type="button"
-                      onClick={onRetrySupermarkets}
-                      className="min-h-[44px] px-4 rounded-full bg-[#103B2B] text-[#F6F3E8] text-xs font-bold inline-flex items-center gap-1.5"
+                      onClick={() => onSelectProduct(item.product)}
+                      className="text-left p-5 rounded-2xl bg-white border border-[#103B2B]/15 hover:border-[#103B2B] hover:shadow-md transition flex flex-col justify-between gap-4 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Retry</span>
-                    </button>
-                  )}
-                </div>
-              ) : supermarketsLoading && supermarkets.length === 0 ? (
-                <div className="divide-y divide-[#103B2B]/15 border-y border-[#103B2B]/15">
-                  {[1, 2, 3, 4, 5].map(i => (
-                    <div key={i} className="py-5 flex items-center justify-between animate-pulse">
-                      <div className="h-7 bg-[#103B2B]/10 rounded w-48" />
-                      <div className="h-6 bg-[#103B2B]/10 rounded-full w-20" />
-                    </div>
-                  ))}
-                </div>
-              ) : supermarkets.length === 0 ? (
-                <p className="text-sm text-[#17201C]/60 py-6 border-t border-[#103B2B]/15">
-                  No supermarkets configured yet.
-                </p>
-              ) : (
-                <div className="divide-y divide-[#103B2B]/15 border-y border-[#103B2B]/15">
-                  {supermarkets.map((s, idx) => {
-                    const isActive = s.IntegrationStatus === 'active';
-                    return (
-                      <div
-                        key={s.Slug}
-                        className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-6"
-                      >
-                        <div className="flex items-baseline gap-4">
-                          <span className="font-display font-extrabold text-xl text-[#103B2B]/35 tabular-nums">
-                            0{idx + 1}
-                          </span>
-                          <span className="font-display font-black uppercase text-2xl sm:text-3xl tracking-tight text-[#17201C]">
-                            {s.Name}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3 pl-9 sm:pl-0">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                              isActive
-                                ? 'bg-[#103B2B] text-[#F6F3E8]'
-                                : 'bg-[#EBC34B]/30 text-[#17201C]'
-                            }`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                isActive ? 'bg-[#EBC34B]' : 'bg-[#17201C]'
-                              }`}
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="text-xs font-bold uppercase tracking-wide text-[#185C3D]">
+                          {item.storeName}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-[#EBC34B] text-[#17201C] text-xs font-extrabold tabular-nums shrink-0">
+                          {item.badge}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-4">
+                        <div className="w-20 h-20 rounded-xl bg-[#F6F3E8] flex items-center justify-center p-2 shrink-0 overflow-hidden">
+                          {item.imageUrl ? (
+                            <img
+                              src={item.imageUrl}
+                              alt={item.product.CanonicalName}
+                              width={80}
+                              height={80}
+                              loading="lazy"
+                              decoding="async"
+                              className="max-h-full max-w-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform"
                             />
-                            <span className="capitalize">{s.IntegrationStatus}</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onNavigate('status')}
-                            className="text-xs font-semibold text-[#185C3D] hover:text-[#103B2B] underline underline-offset-4 min-h-[44px] inline-flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B] rounded px-1"
-                          >
-                            Feed audit
-                          </button>
+                          ) : (
+                            <ShoppingBag className="w-7 h-7 text-[#103B2B]/30" />
+                          )}
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-[11px] font-semibold text-[#17201C]/60 truncate">
+                            {getDisplayBrand(item.product.Brand)}
+                            {item.product.Quantity > 0 ? ` • ${item.product.Quantity} ${item.product.Unit}` : ''}
+                          </p>
+                          <h3 className="font-display font-extrabold text-xl leading-snug text-[#17201C] line-clamp-2 group-hover:text-[#185C3D] transition-colors">
+                            {item.product.CanonicalName}
+                          </h3>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-              {supermarkets.length > 0 && (
-                <p className="mt-4 text-xs text-[#17201C]/65">
-                  {activeSupermarkets.length} of {supermarkets.length} supermarket feeds currently active.
-                </p>
-              )}
-            </div>
+
+                      <div className="pt-3 border-t border-[#103B2B]/10 flex items-baseline justify-between gap-3">
+                        <div className="flex items-baseline gap-2.5">
+                          <span className="font-display font-black text-2xl text-[#103B2B] tabular-nums">
+                            {formatPrice(item.current)}
+                          </span>
+                          {item.previous > item.current && (
+                            <span className="text-xs text-[#17201C]/45 line-through tabular-nums">
+                              {formatPrice(item.previous)}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-[#17201C]/60">
+                          {stale ? 'Checked earlier' : formatObservedDate(item.observedAt)}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 3. Section (Forest #103B2B): What Are You Shopping For Today? */}
       <section id="categories" className="bg-[#103B2B] text-[#F6F3E8] py-16 sm:py-24">
@@ -477,7 +509,6 @@ export const HomePage: React.FC<HomePageProps> = ({
             </button>
           </div>
 
-          {/* Asymmetrical Photographic Category Mosaic */}
           <div className="grid grid-cols-2 lg:grid-cols-12 gap-3.5 sm:gap-4">
             {categoryTiles.map(cat => (
               <button
@@ -529,16 +560,13 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
             <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-24">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#185C3D]">
-                Verified Matches Only
+                Side-by-Side Savings
               </p>
               <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#103B2B]">
                 Same Product. Better Price.
               </h2>
               <p className="text-sm sm:text-base text-[#17201C]/75 leading-relaxed">
-                We compare only identical brands, variants, pack sizes, and units across supermarkets. Uncertain matches are excluded.
-              </p>
-              <p className="text-xs text-[#17201C]/60 leading-relaxed">
-                Observations older than 48 hours are marked clearly so you always know how fresh each shelf price is.
+                Compare the exact same brand, flavour, and pack size across supermarkets so you never overpay for your regular groceries.
               </p>
               {multiOffers.length > 0 && (
                 <button
@@ -555,7 +583,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="lg:col-span-8">
               {highlightsError && multiOffers.length === 0 ? (
                 <div className="p-6 rounded-2xl bg-white border border-[#103B2B]/15 space-y-3">
-                  <p className="text-sm font-semibold text-[#17201C]">Could not load price comparisons.</p>
+                  <p className="text-sm font-semibold text-[#17201C]">Could not load price comparisons right now.</p>
                   <p className="text-xs text-[#17201C]/65">{highlightsError}</p>
                   {onRetryHighlights && (
                     <button
@@ -564,7 +592,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       className="min-h-[44px] px-4 rounded-full bg-[#103B2B] text-[#F6F3E8] text-xs font-bold inline-flex items-center gap-1.5"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Retry</span>
+                      <span>Try Again</span>
                     </button>
                   )}
                 </div>
@@ -572,8 +600,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <ComparisonSkeleton />
               ) : multiOffers.length === 0 ? (
                 <EmptyState
-                  title="Cross-Store Matches Are Being Indexed"
-                  description="PriceWise LK only compares products when the exact same brand, variant, and pack size is verified across two or more supermarkets."
+                  title="No Cross-Store Matches Available Yet"
+                  description="We only compare items when the exact same brand and pack size is available across two or more supermarkets."
                 />
               ) : (
                 <div className="divide-y divide-[#103B2B]/15 border-y border-[#103B2B]/15">
@@ -599,7 +627,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                               <span>{getDisplayBrand(product.Brand)}</span>
                               <span aria-hidden="true">•</span>
                               <span>
-                                {product.Quantity > 0 ? `${product.Quantity} ${product.Unit}` : 'Pack size unspecified'}
+                                {product.Quantity > 0 ? `${product.Quantity} ${product.Unit}` : 'Standard pack'}
                               </span>
                               <span aria-hidden="true">•</span>
                               <span>{product.Category}</span>
@@ -677,17 +705,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                                     isLowest ? 'text-[#F6F3E8]/75' : 'text-[#17201C]/60'
                                   }`}
                                 >
-                                  {stale ? (
-                                    <>
-                                      <AlertTriangle className="w-3 h-3 text-[#EBC34B] shrink-0" />
-                                      <span>Older data ({formatObservedDate(offer.LastObservedAt)})</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Clock className="w-3 h-3 shrink-0" />
-                                      <span>{formatObservedDate(offer.LastObservedAt)}</span>
-                                    </>
-                                  )}
+                                  <Clock className="w-3 h-3 shrink-0" />
+                                  <span>
+                                    {stale
+                                      ? `Checked earlier (${formatObservedDate(offer.LastObservedAt)})`
+                                      : `Checked ${formatObservedDate(offer.LastObservedAt)}`}
+                                  </span>
                                 </div>
                               </div>
                             );
@@ -703,19 +726,88 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 5. Section (Forest #103B2B): How It Works — 01 / 02 / 03 Editorial Numerals */}
-      <section id="about" className="bg-[#103B2B] text-[#F6F3E8] py-16 sm:py-24">
+      {/* 5. Section (Forest #103B2B): Your Favourite Supermarkets. One Place. (Shopper-friendly, no tech jargon) */}
+      <section id="supermarkets" className="bg-[#103B2B] text-[#F6F3E8] py-16 sm:py-24">
+        <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+            <div className="lg:col-span-5 space-y-4">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#EBC34B]">
+                Sri Lanka&apos;s Major Chains
+              </p>
+              <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#F6F3E8]">
+                Your Favourite Supermarkets. One Place.
+              </h2>
+              <p className="text-sm sm:text-base text-[#F6F3E8]/80 leading-relaxed max-w-md">
+                Check everyday grocery prices across Sri Lanka&apos;s leading supermarkets before you leave home.
+              </p>
+              <p className="text-xs text-[#F6F3E8]/60 leading-relaxed max-w-md">
+                PriceWise LK is independent — supermarket names are shown for comparison only, with no partnership or endorsement implied.
+              </p>
+            </div>
+
+            <div className="lg:col-span-7">
+              {supermarketsError && supermarkets.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-[#0C2D21] border border-[#F6F3E8]/15 space-y-3">
+                  <p className="text-sm font-semibold text-[#F6F3E8]">Could not load supermarkets.</p>
+                  {onRetrySupermarkets && (
+                    <button
+                      type="button"
+                      onClick={onRetrySupermarkets}
+                      className="min-h-[44px] px-4 rounded-full bg-[#EBC34B] text-[#17201C] text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Try Again</span>
+                    </button>
+                  )}
+                </div>
+              ) : supermarketsLoading && supermarkets.length === 0 ? (
+                <div className="divide-y divide-[#F6F3E8]/15 border-y border-[#F6F3E8]/15">
+                  {[1, 2, 3, 4, 5].map(i => (
+                    <div key={i} className="py-5 flex items-center justify-between animate-pulse">
+                      <div className="h-7 bg-white/10 rounded w-48" />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="divide-y divide-[#F6F3E8]/15 border-y border-[#F6F3E8]/15">
+                  {supermarkets.map((s, idx) => (
+                    <button
+                      key={s.Slug}
+                      type="button"
+                      onClick={() => onNavigate('search', { category: 'all', query: '' })}
+                      className="w-full py-5 flex items-center justify-between gap-4 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EBC34B] rounded"
+                    >
+                      <div className="flex items-baseline gap-4">
+                        <span className="font-display font-extrabold text-xl text-[#EBC34B]/60 tabular-nums">
+                          0{idx + 1}
+                        </span>
+                        <span className="font-display font-black uppercase text-2xl sm:text-3xl tracking-tight text-[#F6F3E8] group-hover:text-[#EBC34B] transition-colors">
+                          {s.Name}
+                        </span>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-[#F6F3E8]/50 group-hover:text-[#EBC34B] group-hover:translate-x-1 transition-all shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Section (Ivory #F6F3E8): How It Works — 01 / 02 / 03 Editorial Numerals */}
+      <section id="about" className="bg-[#F6F3E8] text-[#17201C] py-16 sm:py-24 border-b border-[#103B2B]/10">
         <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 space-y-12">
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#EBC34B]">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#185C3D]">
               How It Works
             </p>
-            <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight mt-2">
+            <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#103B2B] mt-2">
               Three Steps Before You Check Out.
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-12 border-t border-[#F6F3E8]/15 pt-10">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-12 border-t border-[#103B2B]/15 pt-10">
             {[
               {
                 num: '01',
@@ -725,7 +817,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               {
                 num: '02',
                 title: 'Compare prices across supermarkets.',
-                desc: 'See verified identical products side by side in Rs., complete with observation timestamps and freshness labels.',
+                desc: 'See identical products side by side in Rs., with clear pack sizes and recent store prices.',
               },
               {
                 num: '03',
@@ -734,13 +826,13 @@ export const HomePage: React.FC<HomePageProps> = ({
               },
             ].map(step => (
               <div key={step.num} className="space-y-4">
-                <span className="block font-display font-black text-6xl sm:text-7xl leading-none text-[#EBC34B] tabular-nums">
+                <span className="block font-display font-black text-6xl sm:text-7xl leading-none text-[#103B2B] tabular-nums">
                   {step.num}
                 </span>
-                <h3 className="font-display font-extrabold uppercase text-2xl sm:text-3xl leading-tight text-[#F6F3E8]">
+                <h3 className="font-display font-extrabold uppercase text-2xl sm:text-3xl leading-tight text-[#17201C]">
                   {step.title}
                 </h3>
-                <p className="text-sm text-[#F6F3E8]/75 leading-relaxed">
+                <p className="text-sm text-[#17201C]/75 leading-relaxed">
                   {step.desc}
                 </p>
               </div>
@@ -748,103 +840,6 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
       </section>
-
-      {/* 6. Section (Ivory #F6F3E8): Savings & Discovery (Hidden if insufficient verified data) */}
-      {!dataLoading && hasEnoughSavings && (
-        <section className="bg-[#F6F3E8] text-[#17201C] py-16 sm:py-24 border-b border-[#103B2B]/10">
-          <div className="max-w-[1380px] mx-auto px-5 sm:px-8 lg:px-10 space-y-10">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#185C3D]">
-                  Verified Shelf Reductions
-                </p>
-                <h2 className="font-display font-black uppercase text-4xl sm:text-5xl lg:text-6xl leading-[0.92] tracking-tight text-[#103B2B] mt-2">
-                  Savings &amp; Discovery
-                </h2>
-                <p className="text-sm text-[#17201C]/75 mt-2 max-w-xl">
-                  Only confirmed store discounts and observed historical price drops are listed here.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('offers')}
-                  className="min-h-[44px] px-5 rounded-full bg-[#103B2B] text-[#F6F3E8] text-xs font-bold hover:bg-[#185C3D] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
-                >
-                  Today&apos;s Offers ({confirmedOffers.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('drops')}
-                  className="min-h-[44px] px-5 rounded-full border border-[#103B2B]/25 text-[#17201C] text-xs font-bold hover:border-[#103B2B] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
-                >
-                  Price Drops ({priceDrops.length})
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {(priceDrops.length >= 2 ? priceDrops.slice(0, 3).map(d => ({
-                id: `${d.product.Id}-${d.offer.StoreProductId}`,
-                product: d.product,
-                storeName: d.offer.SupermarketName,
-                badge: `-${d.dropPercent}% drop`,
-                current: d.currentPrice,
-                previous: d.previousPrice,
-                observedAt: d.currentObservedAt,
-              })) : confirmedOffers.slice(0, 3).map(c => ({
-                id: `${c.product.Id}-${c.discount.offer.StoreProductId}`,
-                product: c.product,
-                storeName: c.discount.offer.SupermarketName,
-                badge: `-${c.discount.discountPercent}% off`,
-                current: c.discount.offer.CurrentPrice,
-                previous: c.discount.offer.OriginalPrice ?? 0,
-                observedAt: c.discount.offer.LastObservedAt,
-              }))).map(item => {
-                const stale = isStaleObservation(item.observedAt, 48);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectProduct(item.product)}
-                    className="text-left p-6 rounded-2xl bg-white border border-[#103B2B]/15 hover:border-[#103B2B] transition flex flex-col justify-between gap-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#103B2B]"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold uppercase tracking-wide text-[#185C3D]">
-                          {item.storeName}
-                        </span>
-                        <span className="px-2.5 py-1 rounded-full bg-[#EBC34B] text-[#17201C] text-xs font-extrabold tabular-nums">
-                          {item.badge}
-                        </span>
-                      </div>
-                      <h3 className="font-display font-extrabold text-xl sm:text-2xl leading-snug text-[#17201C] line-clamp-2">
-                        {item.product.CanonicalName}
-                      </h3>
-                    </div>
-
-                    <div className="pt-3 border-t border-[#103B2B]/10 flex items-baseline justify-between gap-3">
-                      <div className="flex items-baseline gap-2.5">
-                        <span className="font-display font-black text-2xl text-[#103B2B] tabular-nums">
-                          {formatPrice(item.current)}
-                        </span>
-                        {item.previous > item.current && (
-                          <span className="text-xs text-[#17201C]/45 line-through tabular-nums">
-                            {formatPrice(item.previous)}
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[11px] text-[#17201C]/60">
-                        {stale ? 'Older data' : formatObservedDate(item.observedAt)}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* 7. Section (Forest #103B2B): Every Rupee Counts. */}
       <section className="bg-[#103B2B] text-[#F6F3E8] py-16 sm:py-24">
