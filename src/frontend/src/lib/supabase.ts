@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { VerifiedProduct, StoreOffer, Supermarket, CollectorRun } from '../types';
+import { dedupedFetch, readSwrCache, writeSwrCache, DEFAULT_MAX_AGE_MS } from './queryCache';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -11,7 +12,7 @@ const isSecretKeyMistake = Boolean(
 
 if (isSecretKeyMistake) {
   console.error(
-    '[PriceWise LK] VITE_SUPABASE_ANON_KEY appears to be a secret key instead of the public anon/publishable key. Browser client disabled for security.'
+    '[LowMart LK] VITE_SUPABASE_ANON_KEY appears to be a secret key instead of the public anon/publishable key. Browser client disabled for security.'
   );
 }
 
@@ -19,9 +20,13 @@ export const supabase = (supabaseUrl && supabaseAnonKey && !isSecretKeyMistake &
   ? createClient(supabaseUrl, supabaseAnonKey)
   : null;
 
-const CATALOG_CACHE_KEY = 'pricewise_lk_catalog_cache_v2';
-const HOME_CACHE_KEY = 'pricewise_lk_home_highlights_v1';
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const CATALOG_CACHE_KEY = 'lowmart_lk_catalog_cache_v2';
+const HOME_CACHE_KEY = 'lowmart_lk_home_highlights_v1';
+const OFFERS_CACHE_KEY = 'lowmart_lk_offers_v1';
+const COMPARE_CACHE_KEY = 'lowmart_lk_compare_v1';
+const DROPS_CACHE_KEY = 'lowmart_lk_drops_v1';
+const SUPERMARKETS_CACHE_KEY = 'lowmart_lk_supermarkets_v1';
+const CACHE_TTL_MS = DEFAULT_MAX_AGE_MS; // 15 minutes aligned to collector schedule
 
 export interface HomepageHighlights {
   categoryCounts: Record<string, number>;
@@ -203,7 +208,7 @@ async function fetchObservationsParallel(
   const priceMap = new Map<string, { latest: any; history: any[] }>();
   if (!supabase || storeProductIds.length === 0) return priceMap;
 
-  const chunkSize = 120;
+  const chunkSize = 200;
   const chunks: string[][] = [];
   for (let i = 0; i < storeProductIds.length; i += chunkSize) {
     chunks.push(storeProductIds.slice(i, i + chunkSize));
@@ -213,7 +218,7 @@ async function fetchObservationsParallel(
     chunks.map(chunk =>
       supabase!
         .from('price_observations')
-        .select('store_product_id, price, original_price, currency, observed_at')
+        .select('store_product_id, price, original_price, observed_at')
         .in('store_product_id', chunk)
         .order('observed_at', { ascending: false })
         .limit(1000)
@@ -265,6 +270,188 @@ const STORE_PRODUCT_SELECT = `
     slug
   )
 `;
+
+export async function fetchComparisonProducts(force = false): Promise<VerifiedProduct[]> {
+  if (!supabase) return [];
+  return dedupedFetch(
+    COMPARE_CACHE_KEY,
+    async () => {
+      // Reuse multiStoreProducts from homepage cache if available
+      const homeCached = readSwrCache<HomepageHighlights>(HOME_CACHE_KEY);
+      if (homeCached && homeCached.data.multiStoreProducts.length > 0 && !force) {
+        return homeCached.data.multiStoreProducts;
+      }
+      const highlights = await fetchHomepageHighlights();
+      return highlights.multiStoreProducts;
+    },
+    { force }
+  );
+}
+
+export async function fetchConfirmedOffersFast(force = false): Promise<VerifiedProduct[]> {
+  if (!supabase) return [];
+  return dedupedFetch(
+    OFFERS_CACHE_KEY,
+    async () => {
+      const { data: obsRows, error: obsErr } = await supabase!
+        .from('price_observations')
+        .select('store_product_id, price, original_price, observed_at')
+        .not('original_price', 'is', null)
+        .order('observed_at', { ascending: false })
+        .limit(200);
+
+      if (obsErr) throw new Error(obsErr.message);
+      const validObs = (obsRows || []).filter(
+        (o: any) => typeof o.original_price === 'number' && o.original_price > o.price && o.price > 0
+      );
+      if (validObs.length === 0) return [];
+
+      const spIds = Array.from(new Set(validObs.map((o: any) => o.store_product_id))).slice(0, 120);
+      const { data: spRows, error: spErr } = await supabase!
+        .from('store_products')
+        .select(STORE_PRODUCT_SELECT)
+        .in('id', spIds);
+
+      if (spErr) throw new Error(spErr.message);
+      if (!spRows || spRows.length === 0) return [];
+
+      const obsMap = new Map<string, { latest: any; history: any[] }>();
+      for (const o of validObs) {
+        if (!obsMap.has(o.store_product_id)) {
+          obsMap.set(o.store_product_id, { latest: o, history: [o] });
+        }
+      }
+      return assembleProductsFromStoreRows(spRows, obsMap);
+    },
+    { force }
+  );
+}
+
+export async function fetchVerifiedPriceDropsFast(force = false): Promise<VerifiedProduct[]> {
+  if (!supabase) return [];
+  return dedupedFetch(
+    DROPS_CACHE_KEY,
+    async () => {
+      // Try fast server-side RPC if migration 004 is applied
+      const { data: rpcRows, error: rpcErr } = await supabase!.rpc('get_verified_price_drops', { p_limit: 80 });
+      if (!rpcErr && Array.isArray(rpcRows)) {
+        const byProduct = new Map<string, VerifiedProduct>();
+        for (const r of rpcRows) {
+          const offer: StoreOffer = {
+            StoreProductId: r.store_product_id,
+            SupermarketId: r.supermarket_id,
+            SupermarketName: r.supermarket_name,
+            SupermarketSlug: r.supermarket_slug,
+            SourceProductId: r.source_product_id,
+            SourceProductName: r.source_product_name,
+            ProductUrl: r.product_url || '',
+            ImageUrl: r.image_url || null,
+            AvailabilityStatus: r.availability_status || 'unknown',
+            LastObservedAt: r.current_observed_at,
+            CurrentPrice: Number(r.current_price),
+            OriginalPrice: r.original_price ? Number(r.original_price) : null,
+            Currency: 'LKR',
+            PriceHistory: [
+              { Price: Number(r.current_price), OriginalPrice: r.original_price ? Number(r.original_price) : null, ObservedAt: r.current_observed_at },
+              { Price: Number(r.previous_price), OriginalPrice: null, ObservedAt: r.previous_observed_at },
+            ],
+          };
+          const existing = byProduct.get(r.product_id);
+          if (existing) {
+            existing.Offers.push(offer);
+            existing.OffersCount = existing.Offers.length;
+          } else {
+            byProduct.set(r.product_id, {
+              Id: r.product_id,
+              CanonicalName: r.canonical_name,
+              Brand: r.brand || 'Brand unknown',
+              Barcode: r.barcode ?? null,
+              Quantity: Number(r.quantity) || 0,
+              Unit: r.unit || 'pcs',
+              Category: normalizeFrontendCategory(r.category),
+              OffersCount: 1,
+              SupermarketCount: 1,
+              MinPrice: Number(r.current_price),
+              MaxPrice: Number(r.current_price),
+              PriceDifference: 0,
+              CheapestSupermarket: null,
+              Offers: [offer],
+            });
+          }
+        }
+        return Array.from(byProduct.values());
+      }
+
+      // Fallback: share deduplicated full catalog if RPC is not yet deployed
+      const catalog = await fetchVerifiedCatalog();
+      return catalog;
+    },
+    { force }
+  );
+}
+
+export async function fetchSearchPageServer(params: {
+  query: string;
+  category: string;
+  supermarket: string;
+  page: number;
+  pageSize: number;
+  signal?: AbortSignal;
+}): Promise<{ items: VerifiedProduct[]; totalCount: number }> {
+  if (!supabase) return { items: [], totalCount: 0 };
+  const from = (params.page - 1) * params.pageSize;
+  const to = from + params.pageSize - 1;
+
+  let q = supabase
+    .from('store_products')
+    .select(STORE_PRODUCT_SELECT, { count: 'exact' })
+    .order('last_observed_at', { ascending: false })
+    .range(from, to);
+
+  if (params.category && params.category !== 'all') {
+    q = q.eq('products.category', params.category);
+  }
+  if (params.supermarket && params.supermarket !== 'all') {
+    q = q.eq('supermarkets.slug', params.supermarket);
+  }
+  if (params.query.trim()) {
+    const term = params.query.trim().replace(/[%_,]/g, '');
+    if (term) {
+      q = q.ilike('source_product_name', `%${term}%`);
+    }
+  }
+  if (params.signal) {
+    q = q.abortSignal(params.signal);
+  }
+
+  const { data, count, error } = await q;
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0) return { items: [], totalCount: count ?? 0 };
+
+  const spIds = data.map((r: any) => r.id);
+  const priceMap = await fetchObservationsParallel(spIds);
+  const items = assembleProductsFromStoreRows(data, priceMap);
+  return { items, totalCount: count ?? items.length };
+}
+
+export async function fetchProductsByIds(productIds: string[]): Promise<VerifiedProduct[]> {
+  if (!supabase || productIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('store_products')
+    .select(STORE_PRODUCT_SELECT)
+    .in('product_id', productIds);
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0) return [];
+  const spIds = data.map((r: any) => r.id);
+  const priceMap = await fetchObservationsParallel(spIds);
+  return assembleProductsFromStoreRows(data, priceMap);
+}
+
+export function getCachedSupermarkets(): Supermarket[] | null {
+  return readSwrCache<Supermarket[]>(SUPERMARKETS_CACHE_KEY)?.data ?? null;
+}
+
+export { readSwrCache, writeSwrCache, COMPARE_CACHE_KEY, OFFERS_CACHE_KEY, DROPS_CACHE_KEY, SUPERMARKETS_CACHE_KEY };
 
 /**
  * Lightweight homepage query: fetches only category index, ~25 multi-store matched products,
@@ -423,81 +610,82 @@ export async function fetchVerifiedCatalogFast(): Promise<VerifiedProduct[]> {
  * Stage 2: Full catalog fetch querying store_products!inner (skips 1,700+ orphan products)
  * with parallel price_observations chunks and 5-minute sessionStorage cache.
  */
-export async function fetchVerifiedCatalog(): Promise<VerifiedProduct[]> {
-  try {
-    if (supabase) {
-      const pageSize = 1000;
-      const allSpRows: any[] = [];
-      let from = 0;
+export async function fetchVerifiedCatalog(force = false): Promise<VerifiedProduct[]> {
+  return dedupedFetch(
+    CATALOG_CACHE_KEY,
+    async () => {
+      if (supabase) {
+        const pageSize = 1000;
+        const allSpRows: any[] = [];
+        let from = 0;
 
-      while (true) {
-        const { data, error } = await supabase
-          .from('store_products')
-          .select(STORE_PRODUCT_SELECT)
-          .order('last_observed_at', { ascending: false })
-          .range(from, from + pageSize - 1);
+        while (true) {
+          const { data, error } = await supabase
+            .from('store_products')
+            .select(STORE_PRODUCT_SELECT)
+            .order('last_observed_at', { ascending: false })
+            .range(from, from + pageSize - 1);
 
-        if (error) {
-          console.error('Supabase store_products query error:', error.message);
-          break;
+          if (error) {
+            throw new Error(error.message);
+          }
+          if (!data || data.length === 0) break;
+
+          allSpRows.push(...data);
+          if (data.length < pageSize) break;
+          from += pageSize;
         }
-        if (!data || data.length === 0) break;
 
-        allSpRows.push(...data);
-        if (data.length < pageSize) break;
-        from += pageSize;
+        if (allSpRows.length > 0) {
+          const spIds = allSpRows.map((r: any) => r.id);
+          const priceMap = await fetchObservationsParallel(spIds);
+          const results = assembleProductsFromStoreRows(allSpRows, priceMap);
+          if (results.length > 0) {
+            setCachedCatalog(results);
+            return results;
+          }
+        }
       }
 
-      if (allSpRows.length > 0) {
-        const spIds = allSpRows.map((r: any) => r.id);
-        const priceMap = await fetchObservationsParallel(spIds);
-        const results = assembleProductsFromStoreRows(allSpRows, priceMap);
-        if (results.length > 0) {
-          setCachedCatalog(results);
-          return results;
-        }
+      if (import.meta.env.PROD) {
+        return [];
       }
-    }
 
-    if (import.meta.env.PROD) {
-      console.error('Supabase catalog unavailable in production; refusing static JSON fallback.');
-      return [];
-    }
-
-    const resp = await fetch('/data/verified_catalog.json');
-    if (!resp.ok) return [];
-    return await resp.json();
-  } catch (err) {
-    console.error('Error loading verified catalog:', err);
-    return [];
-  }
+      const resp = await fetch('/data/verified_catalog.json');
+      if (!resp.ok) return [];
+      return await resp.json();
+    },
+    { force }
+  );
 }
 
-export async function fetchSupermarkets(): Promise<Supermarket[]> {
-  try {
-    if (supabase) {
-      const { data, error } = await supabase.from('supermarkets').select('*');
-      if (!error && data && data.length > 0) {
-        return data.map((s: any) => ({
-          Id: s.id,
-          Name: s.name,
-          Slug: s.slug,
-          WebsiteUrl: s.website_url,
-          IntegrationStatus: s.integration_status,
-          StatusReason: s.status_reason,
-          CreatedAt: s.created_at,
-        }));
+export async function fetchSupermarkets(force = false): Promise<Supermarket[]> {
+  return dedupedFetch(
+    SUPERMARKETS_CACHE_KEY,
+    async () => {
+      if (supabase) {
+        const { data, error } = await supabase.from('supermarkets').select('*');
+        if (error) throw new Error(error.message);
+        if (data && data.length > 0) {
+          return data.map((s: any) => ({
+            Id: s.id,
+            Name: s.name,
+            Slug: s.slug,
+            WebsiteUrl: s.website_url,
+            IntegrationStatus: s.integration_status,
+            StatusReason: s.status_reason,
+            CreatedAt: s.created_at,
+          }));
+        }
       }
-    }
 
-    if (import.meta.env.PROD) return [];
-    const resp = await fetch('/data/supermarkets.json');
-    if (!resp.ok) return [];
-    return await resp.json();
-  } catch (err) {
-    console.error('Error loading supermarkets:', err);
-    return [];
-  }
+      if (import.meta.env.PROD) return [];
+      const resp = await fetch('/data/supermarkets.json');
+      if (!resp.ok) return [];
+      return await resp.json();
+    },
+    { force }
+  );
 }
 
 export async function fetchCollectorRuns(): Promise<CollectorRun[]> {

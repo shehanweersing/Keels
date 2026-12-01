@@ -10,7 +10,7 @@ interface EmptyStateProps {
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
   title = 'No Verified Price Information Available',
-  description = 'PriceWise LK strictly displays only genuinely verified supermarket data. If the catalog is empty or an active collection is in progress, check back shortly or visit the Status & Audits page to monitor adapter runs.',
+  description = 'LowMart LK strictly displays only genuinely verified supermarket data. If the catalog is empty or an active collection is in progress, check back shortly or visit the Status & Audits page to monitor adapter runs.',
   onRefresh,
   isSearching = false
 }) => {

@@ -6,7 +6,7 @@ export interface ShoppingListItem {
   addedAt: string;
 }
 
-const STORAGE_KEY = 'pricewise_lk_shopping_list_v1';
+const STORAGE_KEY = 'lowmart_lk_shopping_list_v1';
 
 export function useShoppingList() {
   const [items, setItems] = useState<ShoppingListItem[]>(() => {
