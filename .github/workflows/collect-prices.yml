@@ -32,7 +32,7 @@ jobs:
   collect:
     name: Run LowMart LK Collector
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
 
     steps:
       - name: Checkout Repository
