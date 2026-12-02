@@ -178,7 +178,11 @@ public class SparCollector : ISupermarketCollector
             decimal? originalPrice = (compareAt > currentPrice) ? compareAt : null;
 
             var availability = variants.Any(v => v.Available) ? "in_stock" : "out_of_stock";
-            var imageUrl = dto.Images?.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Src))?.Src?.Trim();
+            var rawImageUrl = dto.Images?.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Src))?.Src
+                           ?? dto.Image?.Src
+                           ?? activeVariant.FeaturedImage?.Src
+                           ?? variants.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v.FeaturedImage?.Src))?.FeaturedImage?.Src;
+            var imageUrl = NormalizeShopifyImageUrl(rawImageUrl);
             var productUrl = $"https://spar2u.lk/products/{Uri.EscapeDataString(dto.Handle.Trim())}";
 
             var (quantity, unit) = DataValidator.ParseQuantityAndUnit(cleanName, 0, "pcs");
@@ -348,6 +352,18 @@ public class SparCollector : ISupermarketCollector
 
         [JsonPropertyName("images")]
         public List<ShopifyImageDto>? Images { get; set; }
+
+        [JsonPropertyName("image")]
+        public ShopifyImageDto? Image { get; set; }
+    }
+
+    private static string? NormalizeShopifyImageUrl(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        if (trimmed.StartsWith("//", StringComparison.Ordinal))
+            return "https:" + trimmed;
+        return trimmed;
     }
 
     private class ShopifyVariantDto
@@ -363,6 +379,9 @@ public class SparCollector : ISupermarketCollector
 
         [JsonPropertyName("grams")]
         public decimal Grams { get; set; }
+
+        [JsonPropertyName("featured_image")]
+        public ShopifyImageDto? FeaturedImage { get; set; }
     }
 
     private class ShopifyImageDto

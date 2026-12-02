@@ -21,7 +21,7 @@ export const supabase = (supabaseUrl && supabaseAnonKey && !isSecretKeyMistake &
   : null;
 
 const CATALOG_CACHE_KEY = 'lowmart_lk_catalog_cache_v2';
-const HOME_CACHE_KEY = 'lowmart_lk_home_highlights_v1';
+const HOME_CACHE_KEY = 'lowmart_lk_home_highlights_v2';
 const OFFERS_CACHE_KEY = 'lowmart_lk_offers_v1';
 const COMPARE_CACHE_KEY = 'lowmart_lk_compare_v1';
 const DROPS_CACHE_KEY = 'lowmart_lk_drops_v1';
@@ -535,10 +535,10 @@ export async function fetchHomepageHighlights(signal?: AbortSignal): Promise<Hom
       : Promise.resolve({ data: [], error: null }),
     supabase
       .from('price_observations')
-      .select('store_product_id, price, original_price, currency, observed_at')
+      .select('store_product_id, price, original_price, observed_at')
       .not('original_price', 'is', null)
       .order('observed_at', { ascending: false })
-      .limit(30),
+      .limit(180),
   ]);
 
   let multiStoreProducts: VerifiedProduct[] = [];
@@ -555,11 +555,14 @@ export async function fetchHomepageHighlights(signal?: AbortSignal): Promise<Hom
     (o: any) => typeof o.original_price === 'number' && o.original_price > o.price && o.price > 0
   );
   if (validDiscObs.length > 0) {
-    const discSpIds = Array.from(new Set(validDiscObs.map((o: any) => o.store_product_id))).slice(0, 12);
+    const discSpIds = Array.from(new Set(validDiscObs.map((o: any) => o.store_product_id))).slice(0, 120);
     const { data: discSpRows } = await supabase
       .from('store_products')
       .select(STORE_PRODUCT_SELECT)
-      .in('id', discSpIds);
+      .in('id', discSpIds)
+      .not('image_url', 'is', null)
+      .neq('image_url', '')
+      .limit(30);
     if (discSpRows && discSpRows.length > 0) {
       const obsMap = new Map<string, { latest: any; history: any[] }>();
       for (const o of validDiscObs) {

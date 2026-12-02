@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { VerifiedProduct } from '../types';
 import { EmptyState } from '../components/EmptyState';
+import { ProductImage } from '../components/ProductImage';
 import {
   formatPrice,
   getBestPriceDrop,
@@ -8,7 +9,7 @@ import {
   getPrimaryImage,
   type VerifiedPriceDrop,
 } from '../lib/formatters';
-import { TrendingDown, Plus, Check, ArrowRight, ShoppingBag, RefreshCw, AlertTriangle } from 'lucide-react';
+import { TrendingDown, Plus, Check, ArrowRight, RefreshCw, AlertTriangle } from 'lucide-react';
 
 interface PriceDropsPageProps {
   products: VerifiedProduct[];
@@ -143,16 +144,14 @@ export const PriceDropsPage: React.FC<PriceDropsPageProps> = ({
                     onClick={() => onSelectProduct(drop.product)}
                     className="w-16 h-16 rounded-xl bg-slate-50 border border-slate-100 p-2 flex items-center justify-center shrink-0 cursor-pointer"
                   >
-                    {imgUrl ? (
-                      <img
-                        src={imgUrl}
-                        alt={drop.product.CanonicalName}
-                        className="max-h-full max-w-full object-contain mix-blend-multiply"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <ShoppingBag className="w-6 h-6 text-slate-300" />
-                    )}
+                    <ProductImage
+                      src={imgUrl}
+                      alt={drop.product.CanonicalName}
+                      width={64}
+                      height={64}
+                      className="max-h-full max-w-full object-contain mix-blend-multiply"
+                      iconClassName="w-6 h-6 text-slate-300"
+                    />
                   </div>
 
                   <div className="min-w-0 flex-1">

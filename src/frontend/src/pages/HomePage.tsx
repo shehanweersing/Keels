@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { STANDARD_CATEGORIES, type VerifiedProduct, type Supermarket } from '../types';
 import { EmptyState } from '../components/EmptyState';
+import { ProductImage } from '../components/ProductImage';
 import {
   formatPrice,
   getBestConfirmedDiscount,
@@ -109,7 +110,12 @@ export const HomePage: React.FC<HomePageProps> = ({
   isInList,
 }) => {
   const basketParallaxRef = useRef<HTMLDivElement>(null);
+  const [failedDealIds, setFailedDealIds] = useState<Record<string, boolean>>({});
   const dataLoading = highlights ? false : (highlightsLoading || isLoading);
+
+  const handleDealImageError = useCallback((id: string) => {
+    setFailedDealIds(prev => (prev[id] ? prev : { ...prev, [id]: true }));
+  }, []);
 
   // Subtle desktop-only parallax on the hero basket (respects prefers-reduced-motion)
   useEffect(() => {
@@ -163,29 +169,34 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, [products]);
 
   const topDealsToday = useMemo(() => {
-    if (priceDrops.length >= 2) {
-      return priceDrops.slice(0, 6).map(d => ({
-        id: `${d.product.Id}-${d.offer.StoreProductId}`,
-        product: d.product,
-        storeName: d.offer.SupermarketName,
-        imageUrl: d.offer.ImageUrl || getPrimaryImage(d.product),
-        badge: `-${d.dropPercent}% DROP`,
-        current: d.currentPrice,
-        previous: d.previousPrice,
-        observedAt: d.currentObservedAt,
-      }));
-    }
-    return confirmedOffers.slice(0, 6).map(c => ({
-      id: `${c.product.Id}-${c.discount.offer.StoreProductId}`,
-      product: c.product,
-      storeName: c.discount.offer.SupermarketName,
-      imageUrl: c.discount.offer.ImageUrl || getPrimaryImage(c.product),
-      badge: `-${c.discount.discountPercent}% OFF`,
-      current: c.discount.offer.CurrentPrice,
-      previous: c.discount.offer.OriginalPrice ?? 0,
-      observedAt: c.discount.offer.LastObservedAt,
-    }));
-  }, [priceDrops, confirmedOffers]);
+    const pool =
+      priceDrops.length >= 2
+        ? priceDrops.map(d => ({
+            id: `${d.product.Id}-${d.offer.StoreProductId}`,
+            product: d.product,
+            storeName: d.offer.SupermarketName,
+            imageUrl: (d.offer.ImageUrl || getPrimaryImage(d.product) || '').trim() || null,
+            badge: `-${d.dropPercent}% DROP`,
+            current: d.currentPrice,
+            previous: d.previousPrice,
+            observedAt: d.currentObservedAt,
+          }))
+        : confirmedOffers.map(c => ({
+            id: `${c.product.Id}-${c.discount.offer.StoreProductId}`,
+            product: c.product,
+            storeName: c.discount.offer.SupermarketName,
+            imageUrl: (c.discount.offer.ImageUrl || getPrimaryImage(c.product) || '').trim() || null,
+            badge: `-${c.discount.discountPercent}% OFF`,
+            current: c.discount.offer.CurrentPrice,
+            previous: c.discount.offer.OriginalPrice ?? 0,
+            observedAt: c.discount.offer.LastObservedAt,
+          }));
+
+    // Homepage only displays verified offers that have a loadable product image
+    return pool
+      .filter(item => Boolean(item.imageUrl) && !failedDealIds[item.id])
+      .slice(0, 6);
+  }, [priceDrops, confirmedOffers, failedDealIds]);
 
   const categoryTiles = useMemo(() => {
     return STANDARD_CATEGORIES.map(cat => {
@@ -433,19 +444,15 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                       <div className="flex items-center gap-4">
                         <div className="w-20 h-20 rounded-xl bg-[#F6F3E8] flex items-center justify-center p-2 shrink-0 overflow-hidden">
-                          {item.imageUrl ? (
-                            <img
-                              src={item.imageUrl}
-                              alt={item.product.CanonicalName}
-                              width={80}
-                              height={80}
-                              loading="lazy"
-                              decoding="async"
-                              className="max-h-full max-w-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform"
-                            />
-                          ) : (
-                            <ShoppingBag className="w-7 h-7 text-[#103B2B]/30" />
-                          )}
+                          <ProductImage
+                            src={item.imageUrl}
+                            alt={item.product.CanonicalName}
+                            width={80}
+                            height={80}
+                            className="max-h-full max-w-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform"
+                            iconClassName="w-7 h-7 text-[#103B2B]/30"
+                            onImageError={() => handleDealImageError(item.id)}
+                          />
                         </div>
                         <div className="min-w-0 space-y-1">
                           <p className="text-[11px] font-semibold text-[#17201C]/60 truncate">

@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import type { VerifiedProduct } from '../types';
 import { EmptyState } from '../components/EmptyState';
+import { ProductImage } from '../components/ProductImage';
 import {
   formatPrice,
   getBestConfirmedDiscount,
   getDisplayBrand,
   getPrimaryImage,
 } from '../lib/formatters';
-import { Tag, ExternalLink, Plus, Check, ArrowRight, ShoppingBag, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Tag, ExternalLink, Plus, Check, ArrowRight, RefreshCw, AlertTriangle } from 'lucide-react';
 
 interface OffersPageProps {
   products: VerifiedProduct[];
@@ -139,16 +140,14 @@ export const OffersPage: React.FC<OffersPageProps> = ({
                   onClick={() => onSelectProduct(product)}
                   className="relative h-40 bg-slate-50 flex items-center justify-center p-4 border-b border-slate-100 cursor-pointer"
                 >
-                  {imgUrl ? (
-                    <img
-                      src={imgUrl}
-                      alt={product.CanonicalName}
-                      className="max-h-full max-w-full object-contain mix-blend-multiply"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <ShoppingBag className="w-8 h-8 text-slate-300" />
-                  )}
+                  <ProductImage
+                    src={imgUrl}
+                    alt={product.CanonicalName}
+                    width={160}
+                    height={160}
+                    className="max-h-full max-w-full object-contain mix-blend-multiply"
+                    iconClassName="w-8 h-8 text-slate-300"
+                  />
                   <span className="absolute top-2.5 left-2.5 bg-white/95 text-slate-700 text-[11px] font-semibold px-2 py-0.5 rounded-md border border-slate-200">
                     {getDisplayBrand(product.Brand)}
                   </span>
